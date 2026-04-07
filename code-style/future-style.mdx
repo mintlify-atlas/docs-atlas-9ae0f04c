@@ -1,0 +1,380 @@
+---
+title: 'Future style'
+description: 'Experimental preview and unstable style features coming to Black, and how to opt in to test them.'
+keywords: ['black', 'preview', 'unstable', 'future style', 'experimental', 'string processing']
+---
+
+Black's formatting style is not static. Experimental changes are incubated behind feature
+flags before being promoted to the stable style. This page describes those flags, the
+features currently behind them, and the stability guarantees that apply.
+
+---
+
+## Preview mode
+
+Preview mode (`--preview`) enables style changes that are ready for broad testing but
+not yet part of the stable style. At the end of each calendar year, preview features
+that have proved themselves may be graduated into the default style.
+
+Because preview features are experimental, **feedback and issue reports are strongly
+encouraged.**
+
+### Enabling preview mode
+
+<Tabs>
+  <Tab title="Command line">
+    ```bash
+    black --preview my_file.py
+    ```
+  </Tab>
+  <Tab title="pyproject.toml">
+    ```toml
+    [tool.black]
+    preview = true
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  The `--preview` flag is exempt from Black's stability policy. Output may change between
+  releases without notice.
+</Warning>
+
+---
+
+## Unstable mode
+
+Unstable mode (`--unstable`) is a separate tier below preview. It contains features that
+have **known bugs or open design questions** that prevent them from moving to preview.
+
+- Features in `--preview` are expected to graduate to stable at the next yearly release.
+- Features in `--unstable` will only be stabilized once their issues are resolved.
+- If a bug is discovered in a `--preview` feature, it is **demoted to `--unstable`**.
+
+### Enabling unstable mode
+
+<Tabs>
+  <Tab title="Command line">
+    ```bash
+    black --unstable my_file.py
+    ```
+  </Tab>
+  <Tab title="pyproject.toml">
+    ```toml
+    [tool.black]
+    unstable = true
+    ```
+  </Tab>
+</Tabs>
+
+### Enabling individual unstable features
+
+To avoid disruption when a feature is demoted from preview to unstable, you can opt in
+to specific unstable features by name using `--enable-unstable-feature`:
+
+```bash
+black --enable-unstable-feature string_processing my_file.py
+```
+
+Or in `pyproject.toml`:
+
+```toml
+[tool.black]
+unstable = false
+# Enable only the specific feature you want
+```
+
+<Note>
+  `--unstable` enables all unstable features. Use `--enable-unstable-feature` when you
+  want to adopt a specific feature without taking on all currently unstable behavior.
+</Note>
+
+---
+
+## Stability guarantees
+
+| Flag | Stability guarantee |
+|---|---|
+| _(none — stable)_ | Output unchanged within the same calendar year |
+| `--preview` | No guarantee; may change between any releases |
+| `--unstable` | No guarantee; features may be removed or changed |
+
+The stable style (no flags) follows Black's [stability policy](/code-style/current-style#stability-policy):
+code formatted with Black remains unchanged across all releases within the same calendar
+year.
+
+---
+
+## Current preview features
+
+The following features are enabled by `--preview`:
+
+<AccordionGroup>
+  <Accordion title="Wrapping long comprehension in clauses">
+    When a list or dictionary comprehension has a long `in` clause that would exceed the
+    line length limit, Black wraps it in parentheses for readability.
+
+    ```python
+    # Before
+    result = [
+        very_very_very_very_very_long_item
+        for very_very_very_very_very_long_item in some_very_very_very_very_very_very_long_function_name
+    ]
+
+    # After (--preview)
+    result = [
+        very_very_very_very_very_long_item
+        for very_very_very_very_very_long_item in (
+            some_very_very_very_very_very_very_long_function_name
+        )
+    ]
+    ```
+
+    This also applies to dictionary comprehensions:
+
+    ```python
+    # Before
+    mapping = {
+        very_long_key: very_very_very_long_item
+        for very_long_key, very_very_very_long_item in very_very_very_very_long_function_name
+    }
+
+    # After (--preview)
+    mapping = {
+        very_long_key: very_very_very_long_item
+        for very_long_key, very_very_very_long_item in (
+            very_very_very_very_long_function_name
+        )
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Simplified power operator whitespace handling">
+    Black's power operator "hugging" logic removes whitespace around `**` in simple
+    expressions. This feature uses a simpler, more consistent implementation that also
+    applies in the rare case where exponentiation is split across lines.
+
+    ```python
+    # Simple expressions — whitespace removed
+    result = x**2 + y**3
+    value = base**exponent
+    ```
+
+    ```python
+    # Exponentiation split across lines — consistent formatting
+    result = (
+        some_very_long_base_expression
+        **some_very_long_exponent_expression
+        **some_very_long_third_expression
+    )
+    ```
+
+    This primarily improves internal consistency rather than making visual changes to
+    most code.
+  </Accordion>
+
+  <Accordion title="Improved parentheses management in dicts">
+    For dictionary literals with long values, Black wraps them in parentheses. Unnecessary
+    parentheses around short values are removed.
+
+    ```python
+    # Before
+    my_dict = {
+        "a key in my dict": a_very_long_variable
+        * and_a_very_long_function_call()
+        / 100000.0,
+        "another key": (short_value),
+    }
+
+    # After (--preview)
+    my_dict = {
+        "a key in my dict": (
+            a_very_long_variable * and_a_very_long_function_call() / 100000.0
+        ),
+        "another key": short_value,
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Fixed if-guard explosion in case statements">
+    Previously, Black would incorrectly explode the `if` guard in `case` patterns that
+    had trailing commas, even when the guard expression fit on one line. This feature
+    fixes that behavior.
+
+    ```python
+    # Before (incorrect explosion)
+    match command:
+        case Point(x, y,) if (
+            x > 0
+        ):
+            ...
+
+    # After (--preview)
+    match command:
+        case Point(x, y,) if x > 0:
+            ...
+    ```
+  </Accordion>
+
+  <Accordion title="Improved overload groups in stub files">
+    In `.pyi` stub files, Black now has better heuristics for blank lines around
+    `@overload` groups — decorated functions that share the same name.
+
+    Two rules apply when a decorated function is part of a group of two or more
+    same-named decorated functions:
+
+    1. A blank line is always inserted **before** the group (unless it's the first
+       statement in its block or the previous statement is part of the same group).
+    2. A blank line is always inserted **after** the group (unless the next statement
+       is also part of the same group).
+
+    ```python
+    # Before — unwanted blank line within group, missing line after group
+    @overload
+    def foo(x: int) -> int:
+        """Docs."""
+
+    @overload
+    def foo(x: str) -> str: ...
+    def bar(x): ...
+
+    # After (--preview) — group is tight, separated from surroundings
+    @overload
+    def foo(x: int) -> int:
+        """Docs."""
+    @overload
+    def foo(x: str) -> str: ...
+
+    def bar(x): ...
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Current unstable features
+
+The following features are only enabled by `--unstable` (or via
+`--enable-unstable-feature`):
+
+<AccordionGroup>
+  <Accordion title="Bracket hugging for nested collections">
+    **Feature name:** `hug_parens_with_braces_and_square_brackets`
+
+    Parentheses `()` are paired with braces `{}` and square brackets `[]` on the same
+    line, reducing vertical space for nested structures.
+
+    ```python
+    # Before
+    foo(
+        [
+            1,
+            2,
+            3,
+        ]
+    )
+
+    nested_array = [
+        [
+            1,
+            2,
+            3,
+        ]
+    ]
+
+    # After (--unstable)
+    foo([
+        1,
+        2,
+        3,
+    ])
+
+    nested_array = [[
+        1,
+        2,
+        3,
+    ]]
+    ```
+
+    This also applies to unpacking:
+
+    ```python
+    # Before
+    foo(
+        *[
+            a_long_function_name(a_long_variable_name)
+            for a_long_variable_name in some_generator
+        ]
+    )
+
+    # After (--unstable)
+    foo(*[
+        a_long_function_name(a_long_variable_name)
+        for a_long_variable_name in some_generator
+    ])
+    ```
+
+    <Note>
+      A magic trailing comma prevents bracket hugging. Black will not reformat a
+      collection that ends with a trailing comma inside the outer brackets.
+    </Note>
+
+    <Warning>
+      This feature has known bugs tracked in issues [#4036](https://github.com/psf/black/issues/4036),
+      [#4098](https://github.com/psf/black/issues/4098), and
+      [#4099](https://github.com/psf/black/issues/4099).
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Improved string processing">
+    **Feature name:** `string_processing`
+
+    Black splits long string literals and merges short ones, adding parentheses where
+    appropriate. Additional behaviors:
+
+    - Parts of f-strings that don't need formatting are converted to plain strings.
+    - f-strings are not merged if the merge would change their quotation mark style.
+    - Line continuation backslashes in strings are converted to parenthesized strings.
+    - Unnecessary parentheses around strings are stripped.
+
+    ```python
+    # Before — long string and backslash continuation
+    message = "This is a very long string that exceeds the line length limit and needs to be split across multiple lines"
+    another = "first part " \
+              "second part"
+
+    # After (--unstable)
+    message = (
+        "This is a very long string that exceeds the line length limit and needs to"
+        " be split across multiple lines"
+    )
+    another = "first part " "second part"
+    ```
+
+    <Warning>
+      String processing has many known issues summarized in
+      [#2188](https://github.com/psf/black/issues/2188) and
+      [#4208](https://github.com/psf/black/issues/4208). It is not recommended for
+      production use.
+    </Warning>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Reporting issues with preview features
+
+If you encounter unexpected output, crashes, or other problems with preview or unstable
+features, please open an issue on the [Black GitHub repository](https://github.com/psf/black/issues).
+
+When reporting, include:
+
+- The version of Black you are using (`black --version`)
+- Whether you are using `--preview`, `--unstable`, or `--enable-unstable-feature`
+- A minimal reproducing example (the smallest code snippet that triggers the issue)
+- The actual output and what you expected instead
+
+<Tip>
+  You can use `black --check --diff --preview my_file.py` to see what changes preview
+  mode would make without modifying the file.
+</Tip>

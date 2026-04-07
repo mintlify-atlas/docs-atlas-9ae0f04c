@@ -1,0 +1,267 @@
+---
+title: 'GitHub Actions integration'
+description: 'Enforce Black formatting in CI using the official psf/black GitHub Action, with examples for format checking and auto-formatting workflows.'
+keywords: ['black', 'github actions', 'ci', 'formatting', 'workflow', 'automation', 'pre-commit']
+---
+
+The official `psf/black` GitHub Action lets you enforce Black formatting in CI without managing a Python environment yourself. It installs Black automatically, runs it against your code, and fails the workflow if any files need reformatting.
+
+<Note>
+  The action installs Black with the `colorama` extra, so the `--color` flag works out of the box. All GitHub-hosted runner OSes are supported. Only versions published to PyPI are supported — commit SHAs and branch names are not valid version specifiers.
+</Note>
+
+---
+
+## Checking formatting on push and pull requests
+
+The most common use case is failing the workflow if Black would reformat any file. Create `.github/workflows/black.yml` in your repository:
+
+```yaml .github/workflows/black.yml
+name: Lint
+
+on: [push, pull_request]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: psf/black@stable
+```
+
+The action defaults to running `black --check --diff .`, which exits with a non-zero code if any files would be changed — failing the workflow without modifying files.
+
+<Tip>
+  Use `@stable` to always get the latest stable release of the action itself. The action's version and the version of Black it installs are independent of each other.
+</Tip>
+
+---
+
+## Action inputs
+
+The action accepts the following inputs under `with:`.
+
+| Input | Default | Description |
+|---|---|---|
+| `options` | `--check --diff` | Flags passed to Black. |
+| `src` | `.` | Source path(s) to format. |
+| `version` | _(latest)_ | Black version specifier (PEP 440). |
+| `use_pyproject` | `false` | Read the version from `pyproject.toml`. |
+| `jupyter` | `false` | Include Jupyter Notebook (`.ipynb`) files. |
+| `summary` | `true` | Append Black output to the workflow summary. |
+| `output-file` | _(none)_ | Optional file path to write Black output to. |
+
+<Warning>
+  The `black_args` input is deprecated. Use `options` and `src` instead.
+</Warning>
+
+---
+
+## Pinning the Black version
+
+### Explicit version specifier
+
+Pass any [PEP 440 version specifier](https://packaging.python.org/en/latest/glossary/#term-Version-Specifier) to `version`:
+
+```yaml
+- uses: psf/black@stable
+  with:
+    options: "--check --verbose"
+    src: "./src"
+    version: "~= 24.0"
+```
+
+The compatible release operator (`~=`) pins to a major version while allowing minor updates, which aligns with Black's stability policy.
+
+### Reading the version from pyproject.toml
+
+Set `use_pyproject: true` to have the action discover the Black version from your `pyproject.toml`. It checks these locations in order:
+
+1. `tool.black.required-version`
+2. `dependency-groups` table
+3. `project.dependencies` array
+4. `project.optional-dependencies` table
+
+```yaml
+- uses: actions/setup-python@v5
+  with:
+    python-version: "3.13"
+- uses: psf/black@stable
+  with:
+    options: "--check --verbose"
+    src: "./src"
+    use_pyproject: true
+```
+
+<Warning>
+  `use_pyproject` only accepts standard version specifiers for Black (`==`, `~=`, `>=`, ranges like `>=25,<26`). Direct references such as `black @ https://...` are not supported. If your workflow runs on untrusted pull requests from forks, prefer setting `version` explicitly to avoid supply-chain risks.
+</Warning>
+
+---
+
+## Complete workflow examples
+
+### Check formatting (fail on unformatted files)
+
+```yaml .github/workflows/black.yml
+name: Code style
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  black:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: psf/black@stable
+        with:
+          options: "--check --diff --verbose"
+          src: "./src"
+          version: "~= 24.0"
+```
+
+### Check formatting with Jupyter Notebook support
+
+```yaml .github/workflows/black.yml
+name: Code style
+
+on: [push, pull_request]
+
+jobs:
+  black:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: psf/black@stable
+        with:
+          options: "--check --diff"
+          src: "."
+          jupyter: true
+```
+
+### Auto-format and commit changes
+
+Use this workflow to automatically reformat code and push the result. This is most useful on branches where human review follows.
+
+```yaml .github/workflows/autoformat.yml
+name: Auto-format
+
+on:
+  push:
+    branches-ignore: [main]
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Required to push back to the branch
+          ref: ${{ github.head_ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: psf/black@stable
+        with:
+          # Run without --check so Black actually rewrites files
+          options: ""
+          src: "."
+
+      - name: Commit formatted files
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git diff --quiet || (git add -A && git commit -m "style: apply Black formatting")
+          git push
+```
+
+<Warning>
+  Auto-formatting workflows that push commits can trigger additional workflow runs. Use branch protection rules and appropriate `permissions` to avoid loops or unintended access.
+</Warning>
+
+### Matrix testing across Python versions
+
+Verify that Black formats consistently across multiple Python versions:
+
+```yaml .github/workflows/black-matrix.yml
+name: Black (matrix)
+
+on: [push, pull_request]
+
+jobs:
+  black:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - uses: psf/black@stable
+        with:
+          options: "--check --diff"
+          src: "."
+          version: "~= 24.0"
+```
+
+<Note>
+  Black's output is deterministic and version-stable within a major release, so matrix runs across Python versions will produce identical results for the same Black version. This pattern is more useful when you also run linters or type-checkers in the same matrix.
+</Note>
+
+### Write Black output to a file
+
+Useful when you want to keep the Actions log clean while still capturing the diff:
+
+```yaml
+- uses: psf/black@stable
+  with:
+    options: "--check --diff"
+    src: "."
+    output-file: "black-output.txt"
+
+- name: Upload Black diff
+  if: failure()
+  uses: actions/upload-artifact@v4
+  with:
+    name: black-diff
+    path: black-output.txt
+```
+
+---
+
+## Using `--check` directly without the action
+
+If you manage your own Python environment, you can invoke Black directly without the action:
+
+```yaml .github/workflows/black-manual.yml
+name: Lint
+
+on: [push, pull_request]
+
+jobs:
+  black:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Black
+        run: pip install black
+
+      - name: Run Black
+        run: black --check --diff .
+```
+
+The `--check` flag makes Black exit with code 1 if it would reformat any file, failing the workflow step. Add `--diff` to include a unified diff in the log output.

@@ -1,0 +1,203 @@
+---
+title: 'Black as a server (blackd)'
+description: 'Run blackd as a local HTTP server to format Python code without the per-invocation startup cost.'
+keywords: ['blackd', 'server', 'http', 'aiohttp', 'daemon', 'editor integration']
+---
+
+`blackd` is a small HTTP server that exposes Black's formatting functionality over a simple protocol. Its main benefit is eliminating the cost of starting a new Black process on every format request — making it well-suited for editor integrations and other tools that invoke Black frequently.
+
+<Warning>
+`blackd` is intended for local use only. It has no authentication or access controls. Do not expose it on a public network interface.
+</Warning>
+
+## Installation
+
+`blackd` is not included in the default Black installation because it requires additional dependencies (`aiohttp`). Install it with the `[d]` extra:
+
+```bash
+pip install "black[d]"
+```
+
+## Starting the server
+
+Run `blackd` to start the server on the default host and port:
+
+```bash
+blackd
+# blackd version 24.3.0 listening on localhost port 45484
+```
+
+The server binds to `localhost` on port `45484` by default and prints an access log to stdout.
+
+### Server options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--bind-host` | `localhost` | Address to bind the server to. |
+| `--bind-port` | `45484` | Port to listen on. |
+| `--cors-allow-origin` | _(none)_ | Origins allowed to access blackd over CORS. Repeatable. |
+| `--max-body-size` | `5242880` (5 MiB) | Maximum request body size in bytes. |
+
+```bash
+# Custom port
+blackd --bind-port 9090
+
+# Allow a browser-based client from a specific origin
+blackd --cors-allow-origin http://localhost:3000
+
+# Increase max body size to 10 MiB
+blackd --max-body-size 10485760
+```
+
+Cross-origin browser requests are rejected by default. Pass `--cors-allow-origin` to allow specific origins when building browser-based tooling.
+
+## HTTP API
+
+`blackd` accepts `POST` requests at the `/` path. The request body contains the Python source code to format, encoded according to the `charset` field in the `Content-Type` header. If no charset is specified, UTF-8 is assumed.
+
+### Request headers
+
+These headers control how the source code is formatted, corresponding to Black's CLI flags:
+
+| Header | CLI equivalent | Description |
+|--------|---------------|-------------|
+| `X-Protocol-Version` | — | Must be `1` if present. Any other value returns HTTP 501. |
+| `X-Line-Length` | `--line-length` | Maximum characters per line. |
+| `X-Python-Variant` | `--target-version` / `--pyi` | `pyi` for stub files, or comma-separated Python versions like `py3.11,py3.12`. |
+| `X-Skip-Source-First-Line` | `--skip-source-first-line` | Any non-empty value skips the first line. |
+| `X-Skip-String-Normalization` | `--skip-string-normalization` | Any non-empty value disables string normalization. |
+| `X-Skip-Magic-Trailing-Comma` | `--skip-magic-trailing-comma` | Any non-empty value ignores magic trailing commas. |
+| `X-Preview` | `--preview` | Any non-empty value enables preview style. |
+| `X-Unstable` | `--unstable` | Any non-empty value enables unstable style. |
+| `X-Enable-Unstable-Feature` | `--enable-unstable-feature` | Comma-separated list of unstable features to enable. |
+| `X-Fast-Or-Safe` | `--fast` / `--safe` | Set to `fast` to skip the AST safety check. |
+| `X-Diff` | `--diff` | Any non-empty value returns a diff instead of formatted code. |
+
+If any header is set to an invalid value, `blackd` returns HTTP 400 with the problematic header name in the response body.
+
+### Response codes
+
+| Code | Meaning |
+|------|---------|
+| `HTTP 200` | Formatting was applied. The response body contains the formatted Python code. |
+| `HTTP 204` | The input was already well-formatted. The response body is empty. |
+| `HTTP 400` | The input contains a syntax error, or a request header has an invalid value. Details are in the response body. |
+| `HTTP 500` | An unexpected error occurred during formatting. The response body contains a textual description. |
+| `HTTP 501` | `X-Protocol-Version` was set to a value other than `1`. |
+
+All responses include the `X-Black-Version` header containing the version of Black running on the server.
+
+## Examples
+
+<Steps>
+
+<Step title="Start blackd">
+
+```bash
+blackd &
+# blackd version 24.3.0 listening on localhost port 45484
+```
+
+</Step>
+
+<Step title="Format code with curl">
+
+```bash
+curl -s -X POST "http://localhost:45484" \
+  -d "print ( 'hello, world' )"
+# print("hello, world")
+```
+
+</Step>
+
+<Step title="Check if code is already formatted">
+
+A `204 No Content` response means the code is already correctly formatted:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" -X POST "http://localhost:45484" \
+  -d 'print("hello, world")'
+# 204
+```
+
+</Step>
+
+<Step title="Format with options">
+
+Request a specific line length, skip string normalization, and target Python 3.11:
+
+```bash
+curl -s -X POST "http://localhost:45484" \
+  -H "X-Line-Length: 79" \
+  -H "X-Skip-String-Normalization: 1" \
+  -H "X-Python-Variant: py3.11" \
+  -d "x = {'key': 'value', 'another_key': 'another_value', 'yet_another': 'val'}"
+```
+
+</Step>
+
+<Step title="Get a diff instead of formatted code">
+
+```bash
+curl -s -X POST "http://localhost:45484" \
+  -H "X-Diff: 1" \
+  -d "print ( 'hello, world' )"
+```
+
+</Step>
+
+</Steps>
+
+### Python client example
+
+The `blackd.client` module provides a `BlackDClient` class for sending format requests from Python code. The default URL is `http://localhost:9090`.
+
+```python
+import asyncio
+from blackd.client import BlackDClient
+
+async def main():
+    # Default URL is http://localhost:9090
+    # blackd must be running on that port (start with: blackd --bind-port 9090)
+    client = BlackDClient(
+        url="http://localhost:9090",
+        line_length=88,
+        skip_string_normalization=False,
+        preview=False,
+    )
+    unformatted_code = "def hello(): print('Hello, World!')"
+    formatted_code = await client.format_code(unformatted_code)
+    print(formatted_code)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+`BlackDClient` constructor parameters:
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | `str` | `"http://localhost:9090"` | URL of the blackd server. |
+| `line_length` | `int \| None` | `None` | Maximum line length (uses server default if `None`). |
+| `skip_source_first_line` | `bool` | `False` | Skip the first line of source. |
+| `skip_string_normalization` | `bool` | `False` | Disable string quote normalization. |
+| `skip_magic_trailing_comma` | `bool` | `False` | Ignore magic trailing commas. |
+| `preview` | `bool` | `False` | Enable preview style. |
+| `fast` | `bool` | `False` | Skip the AST safety check. |
+| `python_variant` | `str \| None` | `None` | `"pyi"` for stub files, or comma-separated versions like `"py3.11,py3.12"`. |
+| `diff` | `bool` | `False` | Return a diff instead of formatted code. |
+| `headers` | `dict \| None` | `None` | Additional custom headers. |
+
+## Running on a custom port
+
+To avoid port conflicts, start `blackd` on a different port:
+
+```bash
+blackd --bind-port 9090 &
+curl -s -X POST "http://localhost:9090" -d "x = 1+2"
+# x = 1 + 2
+```
+
+<Note>
+`blackd` does not read `pyproject.toml`. All formatting options must be sent as request headers with each request.
+</Note>

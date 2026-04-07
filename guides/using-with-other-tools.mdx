@@ -1,0 +1,349 @@
+---
+title: 'Using Black with other tools'
+description: 'Configure isort, Flake8, Pylint, pycodestyle, autopep8, yapf, and pre-commit to work alongside Black without conflicts.'
+keywords: ['black', 'isort', 'flake8', 'pylint', 'pycodestyle', 'autopep8', 'yapf', 'pre-commit', 'linter', 'formatter', 'configuration']
+---
+
+Black makes specific formatting decisions that can conflict with other linters and formatters. This guide shows you how to configure each tool to avoid false positives and redundant warnings.
+
+<Note>
+  Black only supports `pyproject.toml` for its own configuration. The examples below configure the **other tools** using their own supported file formats.
+</Note>
+
+## isort
+
+[isort](https://pycqa.github.io/isort/) sorts and groups Python import statements. Black also formats imports, and the two tools produce conflicting results unless isort is told to match Black's style.
+
+### Using the Black profile (recommended)
+
+Since isort 5.0.0, the simplest fix is setting `profile = "black"`. This sets all the necessary options in a single line.
+
+<CodeGroup>
+
+```toml pyproject.toml
+[tool.isort]
+profile = "black"
+```
+
+```ini setup.cfg
+[isort]
+profile = black
+```
+
+```ini .isort.cfg
+[settings]
+profile = black
+```
+
+```ini .editorconfig
+[*.py]
+profile = black
+```
+
+</CodeGroup>
+
+### Manual configuration (isort < 5.0.0)
+
+If you are using an older version of isort or need to customise individual settings, configure each option explicitly:
+
+```ini
+# .isort.cfg or setup.cfg [isort] section
+multi_line_output = 3
+include_trailing_comma = True
+force_grid_wrap = 0
+use_parentheses = True
+ensure_newline_before_comments = True
+line_length = 88
+```
+
+<AccordionGroup>
+  <Accordion title="Why these specific options?">
+    **`multi_line_output = 3`** — isort's default wrapping mode ("Grid") produces a layout Black will then reformat. Mode 3 ("Vertical Hanging Indent") produces the style Black expects:
+
+    ```python
+    # Mode 3 — compatible with Black
+    from third_party import (
+        lib1,
+        lib2,
+        lib3,
+        lib4,
+    )
+    ```
+
+    **`include_trailing_comma = True`** — Black adds a trailing comma after the last import when wrapping. isort must do the same.
+
+    **`use_parentheses = True`** — Black always uses parentheses for wrapped imports, never backslash continuation.
+
+    **`force_grid_wrap = 0`** — Only wrap imports that exceed `line_length`, not imports with a specific number of entries.
+
+    **`line_length = 88`** — Match Black's default line length so both tools agree on when to wrap.
+
+    **`ensure_newline_before_comments = True`** — Ensures spacing between import sections with inline comments matches Black's output. Safe to include even on isort < 5.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Flake8
+
+[Flake8](https://flake8.pycqa.org/) wraps pycodestyle, pyflakes, and McCabe complexity checks. Several of its style checks fire on code that Black produces intentionally.
+
+### With Bugbear (recommended)
+
+Install the [flake8-bugbear](https://github.com/PyCQA/flake8-bugbear) plugin and use its `B950` check instead of `E501`. `B950` uses a 10% tolerance above the configured line length, which matches Black's own behaviour for lines that are just slightly over the limit.
+
+```bash
+pip install flake8-bugbear
+```
+
+<CodeGroup>
+
+```ini .flake8
+[flake8]
+max-line-length = 80
+extend-select = B950
+extend-ignore = E203,E501,E701
+```
+
+```ini setup.cfg
+[flake8]
+max-line-length = 80
+extend-select = B950
+extend-ignore = E203,E501,E701
+```
+
+```ini tox.ini
+[flake8]
+max-line-length = 80
+extend-select = B950
+extend-ignore = E203,E501,E701
+```
+
+</CodeGroup>
+
+### Without Bugbear (minimal config)
+
+```ini
+[flake8]
+max-line-length = 88
+extend-ignore = E203,E701
+```
+
+<AccordionGroup>
+  <Accordion title="Why ignore E203?">
+    Black enforces equal whitespace around slice operators in some cases, for example:
+
+    ```python
+    x[1 : 2]
+    ham[1:9], ham[1:9:3], ham[:9:3], ham[1::3], ham[1:9:]
+    ham[lower:upper], ham[lower:upper:], ham[lower::step]
+    ham[lower + offset : upper + offset]
+    ```
+
+    pycodestyle raises `E203 whitespace before ':'` for the spaced-out slice forms. Since Black's behaviour is PEP 8 compliant and intentional, `E203` should be ignored.
+  </Accordion>
+  <Accordion title="Why ignore E701?">
+    Black collapses stub-only class and function bodies to a single line:
+
+    ```python
+    class Foo: ...
+    def bar() -> None: ...
+    ```
+
+    pycodestyle raises `E701 multiple statements on one line (colon)` for these. Black produces this style intentionally for `...`-only bodies, matching the PEP 8 examples for stubs.
+
+    Do not enable `E704` (the equivalent rule for `def` statements) — it will conflict with Black as well.
+  </Accordion>
+  <Accordion title="What about W503?">
+    Black breaks lines before binary operators, which is the PEP 8 recommendation since April 2016:
+
+    ```python
+    result = (
+        some_long_variable
+        + another_long_variable
+        - yet_another_variable
+    )
+    ```
+
+    Flake8 has a disabled-by-default warning `W503 line break before binary operator` that contradicts this. Do not enable `W503`. Its counterpart `W504 line break after binary operator` is safe to enable if you need it.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Pylint
+
+[Pylint](https://pylint.readthedocs.io/) is a comprehensive linter that includes style, error, and convention checks. Most Pylint rules are compatible with Black; the main adjustment is the line length setting.
+
+### Configuration
+
+<CodeGroup>
+
+```toml pyproject.toml
+[tool.pylint.format]
+max-line-length = "88"
+```
+
+```ini setup.cfg
+[pylint]
+max-line-length = 88
+```
+
+```ini pylintrc
+[format]
+max-line-length = 88
+```
+
+</CodeGroup>
+
+### Older Pylint versions (< 2.6.0)
+
+If you are running Pylint older than 2.6.0, also disable two rules that were removed in that version because they conflict with Black:
+
+```ini
+[pylint.messages_control]
+disable = C0326, C0330
+```
+
+`C0326` (bad-whitespace) and `C0330` (bad-continuation) both fire on valid Black output. These checks were removed from Pylint 2.6.0 precisely because of their incompatibility with Black.
+
+---
+
+## pycodestyle
+
+[pycodestyle](https://pycodestyle.pycqa.org/) checks Python code against PEP 8 style conventions. The same rules that conflict with Flake8 (which wraps pycodestyle) apply here.
+
+### Configuration
+
+<CodeGroup>
+
+```ini setup.cfg
+[pycodestyle]
+max-line-length = 88
+ignore = E203,E701
+```
+
+```ini .pycodestyle
+[pycodestyle]
+max-line-length = 88
+ignore = E203,E701
+```
+
+```ini tox.ini
+[pycodestyle]
+max-line-length = 88
+ignore = E203,E701
+```
+
+</CodeGroup>
+
+The reasons for ignoring `E203` and `E701` are the same as for Flake8 — see the [Flake8 section](#flake8) above for details.
+
+---
+
+## autopep8
+
+[autopep8](https://github.com/hhatto/autopep8) automatically fixes pycodestyle violations. It overlaps significantly with Black and the two are generally not used together on the same codebase.
+
+<Warning>
+  Running both autopep8 and Black on the same codebase is likely to cause conflicts. autopep8 may produce output that Black then reformats differently, resulting in an infinite loop or inconsistent state. Choose one formatter and disable the other.
+</Warning>
+
+If you need to keep autopep8 active for legacy reasons, restrict it to non-formatting fixes only by disabling all `E` and `W` codes and keeping only logical error fixes:
+
+```ini
+# setup.cfg
+[pycodestyle]
+# Disable all style fixes — let Black handle formatting
+ignore = E1,E2,E3,E4,E5,E7,W
+```
+
+The most pragmatic approach is to migrate off autopep8 entirely once Black is adopted.
+
+---
+
+## YAPF
+
+[YAPF](https://github.com/google/yapf) (Yet Another Python Formatter) is a full reformatter like Black. The two tools are not compatible — they make different formatting decisions and will reformat each other's output back and forth.
+
+<Warning>
+  Do not run YAPF and Black on the same files. They will produce conflicting output. Choose one and remove the other from your toolchain.
+</Warning>
+
+Black does recognise YAPF's `# fmt: off` / `# fmt: on` block comments as equivalent to its own, so code marked with YAPF's disable comments will also be skipped by Black. This can help during a migration period if you need to preserve YAPF-formatted blocks temporarily.
+
+---
+
+## pre-commit
+
+[pre-commit](https://pre-commit.com/) runs hooks automatically before each commit. The recommended setup runs Black and isort in a single pre-commit pipeline:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  # Black — using the mypyc-compiled mirror (~2x faster)
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.3.1
+    hooks:
+      - id: black
+        language_version: python3.11
+
+  # isort — must run before Black
+  - repo: https://github.com/pycqa/isort
+    rev: 5.13.2
+    hooks:
+      - id: isort
+
+  # Flake8 — must run after Black
+  - repo: https://github.com/pycqa/flake8
+    rev: 7.0.0
+    hooks:
+      - id: flake8
+```
+
+<Tip>
+  Run isort before Black so that Black has the final say on import formatting. Run Flake8 after Black so it only reports issues Black cannot fix — logic errors, unused imports, undefined names.
+</Tip>
+
+### Installing and running
+
+```bash
+pip install pre-commit
+pre-commit install
+
+# Run against all files once to bring the repo into compliance
+pre-commit run --all-files
+```
+
+### Excluding files
+
+Pre-commit passes files directly to Black via CLI, bypassing Black's `--exclude` option. Use one of these two approaches instead:
+
+<Tabs>
+  <Tab title="pre-commit exclude (recommended)">
+    Configure exclusions in `.pre-commit-config.yaml`:
+
+    ```yaml
+    repos:
+      - repo: https://github.com/psf/black-pre-commit-mirror
+        rev: 26.3.1
+        hooks:
+          - id: black
+            exclude: ^migrations/|^generated/
+            language_version: python3.11
+    ```
+  </Tab>
+  <Tab title="Black force-exclude">
+    Add a `force-exclude` pattern to `pyproject.toml`. Unlike `--exclude`, `force-exclude` applies even when files are passed explicitly on the command line:
+
+    ```toml
+    [tool.black]
+    force-exclude = '''
+    (
+      ^/migrations/
+      | ^/generated/
+    )
+    '''
+    ```
+  </Tab>
+</Tabs>

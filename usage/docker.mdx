@@ -1,0 +1,165 @@
+---
+title: 'Docker'
+description: 'Run Black using the official Docker image for formatting, CI pipelines, and reproducible environments.'
+keywords: ['black', 'docker', 'container', 'ci', 'dockerfile', 'pyfound']
+---
+
+Official Black Docker images are published to [Docker Hub](https://hub.docker.com/r/pyfound/black) under the `pyfound/black` repository. No permanent container is required — you can run Black commands directly against any image tag.
+
+## Available tags
+
+| Tag | Description |
+|-----|-------------|
+| `latest_release` | Updated on every new release. Recommended for most users. |
+| `latest_prerelease` | Updated on every alpha/prerelease. Use to test upcoming changes. |
+| `latest` | The newest image, including unreleased commits from `main`. |
+| `21.5b2`, `24.3.0`, … | Pinned to a specific release version. Recommended for reproducible builds. |
+
+<Note>
+From version 23.11.0 onward, the Docker image ships a compiled version of Black.
+</Note>
+
+## Basic usage
+
+You do not need to create a persistent container. Mount your project directory and run Black in one command:
+
+```bash
+docker run --rm \
+  --volume "$(pwd):/src" \
+  --workdir /src \
+  pyfound/black:latest_release \
+  black .
+```
+
+### Check version
+
+```bash
+docker run --rm pyfound/black:latest_release black --version
+```
+
+### Format files in place
+
+```bash
+docker run --rm \
+  --volume "$(pwd):/src" \
+  --workdir /src \
+  pyfound/black:latest_release \
+  black src/
+```
+
+### Check without modifying files
+
+```bash
+docker run --rm \
+  --volume "$(pwd):/src" \
+  --workdir /src \
+  pyfound/black:latest_release \
+  black --check .
+```
+
+Exit codes follow the standard Black behavior:
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Nothing would change |
+| `1` | Some files would be reformatted |
+| `123` | Internal error |
+
+<Note>
+Docker itself may also produce exit codes. See the [Docker run exit status documentation](https://docs.docker.com/engine/reference/run/#exit-status) for details.
+</Note>
+
+### Show a diff
+
+```bash
+docker run --rm \
+  --volume "$(pwd):/src" \
+  --workdir /src \
+  pyfound/black:latest_release \
+  black --diff .
+```
+
+## Using a pinned version
+
+For reproducible formatting, pin to a specific release tag:
+
+```bash
+docker run --rm \
+  --volume "$(pwd):/src" \
+  --workdir /src \
+  pyfound/black:24.3.0 \
+  black .
+```
+
+## CI integration
+
+<CodeGroup>
+
+```yaml GitHub Actions
+name: Format check
+
+on: [push, pull_request]
+
+jobs:
+  black:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Black
+        run: |
+          docker run --rm \
+            --volume "${{ github.workspace }}:/src" \
+            --workdir /src \
+            pyfound/black:latest_release \
+            black --check .
+```
+
+```yaml GitLab CI
+black:
+  image: pyfound/black:latest_release
+  script:
+    - black --check .
+```
+
+</CodeGroup>
+
+<Tip>
+Use a pinned version tag (e.g., `pyfound/black:24.3.0`) in CI to prevent unexpected formatting changes when a new Black release is published.
+</Tip>
+
+## Building a custom Docker image
+
+If you need Black pre-installed alongside other tools in your own image, add it to your `Dockerfile`:
+
+```dockerfile
+FROM python:3.12-slim
+
+# Install Black
+RUN pip install --no-cache-dir black==24.3.0
+
+WORKDIR /src
+ENTRYPOINT ["black"]
+```
+
+Build and run:
+
+```bash
+docker build -t my-black .
+docker run --rm --volume "$(pwd):/src" my-black --check .
+```
+
+To include `blackd` for server use:
+
+```dockerfile
+FROM python:3.12-slim
+
+RUN pip install --no-cache-dir "black[d]==24.3.0"
+
+EXPOSE 45484
+ENTRYPOINT ["blackd", "--bind-host", "0.0.0.0"]
+```
+
+<Warning>
+If you expose `blackd` inside a container, ensure the port is not accessible from outside trusted networks. `blackd` has no authentication.
+</Warning>

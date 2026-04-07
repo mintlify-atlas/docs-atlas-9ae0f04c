@@ -1,0 +1,285 @@
+---
+title: 'Introducing Black to your project'
+description: 'A practical guide to adopting Black as your Python code formatter, from auditing existing code to keeping git history clean.'
+keywords: ['black', 'python', 'formatter', 'adoption', 'migration', 'pyproject.toml', 'git blame']
+---
+
+Adopting Black on a project that already has existing code requires a bit of planning. This guide walks through the full process — from auditing the scope of changes through to keeping your git history meaningful after the migration.
+
+## Why gradual adoption matters
+
+Black is opinionated by design. Running it on an existing codebase will reformat many files at once. Without a plan, this creates several problems:
+
+- Every line touched by the formatter shows up as your commit in `git blame`
+- Noisy diffs in code review if the reformatting is mixed with feature work
+- Merge conflicts in open branches that touched the same files
+
+A deliberate rollout — even if it ends in one large reformatting commit — avoids most of these problems.
+
+## Auditing the scope of changes
+
+Before touching any files, find out how much Black will change.
+
+<Steps>
+  <Step title="Run Black in check mode">
+    The `--check` flag reports which files would be reformatted without writing anything to disk. Black exits with code 1 if any file would change, making it safe to use in CI.
+
+    ```bash
+    black --check .
+    ```
+
+    Example output:
+
+    ```
+    would reformat src/api/views.py
+    would reformat src/utils/helpers.py
+    Oh no! 💥 💔 💥
+    2 files would be reformatted, 34 files would be left unchanged.
+    ```
+  </Step>
+  <Step title="Preview specific changes with --diff">
+    The `--diff` flag prints a unified diff of what Black would change, without modifying files. Add `--color` for colored output in a terminal.
+
+    ```bash
+    black --diff --color src/api/views.py
+    ```
+
+    Example output:
+
+    ```diff
+    --- src/api/views.py	2024-01-15 10:23:40+00:00
+    +++ src/api/views.py	2024-01-15 10:23:47+00:00
+    @@ -12,8 +12,12 @@
+    -def create_user(name,email,role='viewer'):
+    -    return User(name=name,email=email,role=role)
+    +def create_user(name, email, role="viewer"):
+    +    return User(name=name, email=email, role=role)
+    ```
+
+    You can combine both flags to check all files and see every diff at once:
+
+    ```bash
+    black --check --diff .
+    ```
+  </Step>
+</Steps>
+
+## Setting up pyproject.toml early
+
+Set up your configuration before running Black for the first time. This ensures everyone on the team — and CI — uses the same settings.
+
+```toml
+# pyproject.toml
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+```
+
+<Tip>
+  Black reads `pyproject.toml` automatically when it finds one in the project root or any parent directory. You don't need to pass `--config` manually.
+</Tip>
+
+If you have generated files, migrations, or vendored code that should never be reformatted, add them to `extend-exclude`:
+
+```toml
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+extend-exclude = '''
+(
+  ^/migrations/
+  | .*_pb2\.py
+  | ^/vendor/
+)
+'''
+```
+
+## Approaches to migration
+
+<Tabs>
+  <Tab title="Big bang (recommended)">
+    The simplest and most common approach: reformat everything in one commit, then move on. This keeps the reformatting entirely separate from functional changes.
+
+    ```bash
+    # 1. Make sure you're on a clean branch
+    git status
+
+    # 2. Format everything
+    black .
+
+    # 3. Verify the result
+    black --check .
+
+    # 4. Commit
+    git add -u
+    git commit -m "style: reformat entire codebase with Black"
+    ```
+
+    Record the commit SHA — you'll need it for `.git-blame-ignore-revs` in the next section.
+  </Tab>
+  <Tab title="Gradual (module by module)">
+    If the codebase is large or many branches are active, format one module at a time. This reduces merge conflicts but takes longer to complete.
+
+    ```bash
+    # Format a single module and commit immediately
+    black src/api/
+    git add src/api/
+    git commit -m "style: reformat src/api with Black"
+
+    # Repeat for other modules
+    black src/utils/
+    git add src/utils/
+    git commit -m "style: reformat src/utils with Black"
+    ```
+
+    <Note>
+      Each incremental commit should still be a pure reformatting commit — no functional changes mixed in.
+    </Note>
+  </Tab>
+  <Tab title="With --skip-string-normalization">
+    Black normalizes all strings to double quotes by default. If your team has a strong preference for single quotes, or you want to reduce the diff size during initial adoption, you can disable string normalization:
+
+    ```bash
+    black --skip-string-normalization .
+    ```
+
+    Or persist it in `pyproject.toml`:
+
+    ```toml
+    [tool.black]
+    skip-string-normalization = true
+    ```
+
+    <Warning>
+      This is a temporary measure for gradual adoption. Once the codebase is stable with Black, consider re-enabling string normalization so all new code follows Black's defaults.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Keeping git blame clean
+
+A long-standing objection to reformatting tools is that `git blame` becomes useless — every line points to the reformatting commit instead of the author who wrote the logic. Git 2.23+ solves this natively.
+
+<Steps>
+  <Step title="Create a .git-blame-ignore-revs file">
+    After the reformatting commit, copy its full 40-character SHA and create a `.git-blame-ignore-revs` file in the project root:
+
+    ```text
+    # .git-blame-ignore-revs
+    #
+    # Reformat entire codebase with Black
+    # Run: git log --oneline | head -5  (to find the SHA)
+    5b4ab991dede475d393e9d69ec388fd6bd949699
+    ```
+
+    If you did the migration in multiple commits, list all their SHAs — one per line.
+  </Step>
+  <Step title="Use it with git blame">
+    Pass the file to `git blame` with `--ignore-revs-file`:
+
+    ```bash
+    git blame src/api/views.py --ignore-revs-file .git-blame-ignore-revs
+    ```
+
+    Output now shows the original authors for each line:
+
+    ```
+    7a1ae265 (John Smith 2019-04-15 15:55:13 -0400 1) def create_user(name, email, role="viewer"):
+    abdfd8b0 (Alice Doe  2019-09-23 11:39:32 -0400 2)     return User(name=name, email=email, role=role)
+    ```
+  </Step>
+  <Step title="Configure git to use it automatically">
+    Set this once per repository so `git blame` always ignores the reformatting commits:
+
+    ```bash
+    git config blame.ignoreRevsFile .git-blame-ignore-revs
+    ```
+
+    Commit the `.git-blame-ignore-revs` file to the repository so every contributor benefits automatically.
+  </Step>
+</Steps>
+
+<Note>
+  GitHub and GitLab (since version 17.10) both support `.git-blame-ignore-revs` in their web blame views by default — no extra configuration needed on those platforms.
+</Note>
+
+## Handling merge conflicts
+
+When you introduce Black while other branches are active, those branches will have merge conflicts after they rebase or merge against main.
+
+The conflict resolution strategy is straightforward:
+
+<Steps>
+  <Step title="Resolve conflicts by accepting theirs (functional changes only)">
+    After the reformatting commit lands in main, branches that diverged before it will have conflicts that are purely stylistic. Accept the reformatted version from main, then re-apply functional changes on top.
+
+    ```bash
+    # If rebasing, use rerere or accept the reformatted base
+    git rebase main
+
+    # For a merge, accept the reformatted files from main
+    # then re-apply only the functional hunks from your branch
+    git checkout --theirs src/api/views.py
+    git add src/api/views.py
+    ```
+  </Step>
+  <Step title="Run Black again after resolving">
+    After resolving all conflicts, run Black once more to ensure the merged result is clean:
+
+    ```bash
+    black .
+    git add -u
+    git rebase --continue
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+  Communicate the migration date to your team in advance. Merging or rebasing open branches against main immediately before the reformatting commit lands minimises the conflict surface area.
+</Tip>
+
+## Team adoption tips
+
+<AccordionGroup>
+  <Accordion title="Add Black to CI from day one">
+    Run Black in `--check` mode in CI so any file not formatted by Black fails the build. This enforces the standard without relying on developers remembering to run it locally.
+
+    ```yaml
+    # .github/workflows/lint.yml
+    - name: Check formatting
+      run: black --check .
+    ```
+  </Accordion>
+  <Accordion title="Add a pre-commit hook">
+    Install [pre-commit](https://pre-commit.com/) and add Black as a hook so files are formatted automatically before each commit:
+
+    ```yaml
+    # .pre-commit-config.yaml
+    repos:
+      - repo: https://github.com/psf/black-pre-commit-mirror
+        rev: 26.3.1
+        hooks:
+          - id: black
+            language_version: python3.11
+    ```
+
+    ```bash
+    pip install pre-commit
+    pre-commit install
+    ```
+  </Accordion>
+  <Accordion title="Pin the Black version">
+    Different versions of Black may format the same code differently. Pin the version in your project to keep formatting stable across all environments:
+
+    ```toml
+    # pyproject.toml
+    [tool.black]
+    required-version = "26"
+    ```
+
+    Or pin in your pre-commit config via the `rev` field.
+  </Accordion>
+  <Accordion title="Document the decision">
+    Add a note to your contributing guide explaining that Black is the project formatter, how to install it, and that CI will reject unformatted code. This removes ambiguity for new contributors.
+  </Accordion>
+</AccordionGroup>

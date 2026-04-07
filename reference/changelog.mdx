@@ -1,0 +1,190 @@
+---
+title: 'Changelog'
+description: 'Release history and recent changes to Black, the Python code formatter.'
+keywords: ['black', 'changelog', 'releases', 'history', 'versions']
+---
+
+Black follows a **yearly stability policy**: formatting output is stable for all
+releases within the same calendar year. Breaking style changes are introduced only in
+the first release of each new year, giving projects a predictable upgrade path.
+
+<Note>
+  This page summarizes recent releases. For the complete release history, see the
+  [full CHANGES.md on GitHub](https://github.com/psf/black/blob/main/CHANGES.md).
+</Note>
+
+## How Black versions changes
+
+Each release groups changes into the following categories:
+
+| Category | Description |
+| -------- | ----------- |
+| **Stable style** | Changes to Black's default formatting output |
+| **Preview style** | Changes available only with `--preview`; candidates for next year's stable release |
+| **Configuration** | New or changed configuration options |
+| **Packaging** | Dependency changes, new platform support, binary distribution changes |
+| **Performance** | Improvements to formatting speed or resource usage |
+| **Output** | Changes to Black's terminal messages and error reporting |
+| **Blackd** | Changes to the `blackd` HTTP server |
+| **Integrations** | Changes to editor plugins, GitHub Actions, pre-commit hooks, and Docker |
+| **Documentation** | Significant documentation changes |
+
+---
+
+## Version 26.3.1
+
+### Stable style
+
+- Fixed Jupyter Notebook magic masking collisions that could corrupt cells by switching
+  to exact-length placeholders for short magics. Formatting is aborted if a placeholder
+  can no longer be safely unmasked. (#5038)
+
+### Configuration
+
+- Cache filenames derived from `--python-cell-magics` are now always hashed, preventing
+  custom magic names from affecting cache paths. (#5038)
+
+### Blackd
+
+- Browser-originated requests are disabled by default. Configurable origin allowlisting,
+  request body limits, and bounded executor submissions have been added to improve
+  security and backpressure handling. (#5039)
+
+---
+
+## Version 26.3.0
+
+### Stable style
+
+- Fixed double-decoding of input that caused non-UTF-8 files to be corrupted. (#4964)
+- Fixed a crash on standalone comments in lambda default arguments. (#4993)
+- Parentheses are now preserved when `# type: ignore` comments would be merged with
+  other comments, preventing AST equivalence failures. (#4888)
+
+### Preview style
+
+- Fixed incorrect splitting of `if` guards in `case` blocks when the pattern had a
+  trailing comma. (#4884)
+- Fixed `string_processing` crashing on unassigned long string literals that were
+  one-item tuples. (#4929)
+
+### Performance
+
+- Introduced `winloop` on Windows as an alternative to `uvloop` for async event loop
+  performance. (#4996)
+
+### Output
+
+- A clear warning is now emitted when `--target-version` specifies a Python version
+  newer than the running Python, since AST safety checks cannot parse newer syntax. The
+  previous misleading "INTERNAL ERROR" message has been replaced with an actionable
+  explanation. (#4983)
+
+### Integrations
+
+- Hardened parsing of `black` requirements in the GitHub Action when `use_pyproject` is
+  enabled. Only version specifiers are accepted; direct references such as
+  `black @ https://...` are rejected. Users on `psf/black@stable` receive this fix
+  automatically. (#5031)
+
+---
+
+## Version 26.1.0
+
+### Highlights
+
+Introduces the **2026 stable style**, graduating the following preview changes into the
+default formatting output:
+
+- `always_one_newline_after_import`: Always force one blank line after import
+  statements, except when followed by a comment or another import. (#4489)
+- `fix_fmt_skip_in_one_liners`: Correct `# fmt: skip` behavior on one-liner
+  declarations such as `def foo(): return "mock" # fmt: skip`. (#4800)
+- `fix_module_docstring_detection`: Fix module docstrings being treated as normal
+  strings when preceded by comments. (#4764)
+- `multiline_string_handling`: Make expressions involving multiline strings more
+  compact. (#1879)
+- `normalize_cr_newlines`: Normalize `\r`-style newlines in addition to `\n`. (#4710)
+- `remove_parens_around_except_types`: Remove parentheses around multiple exception
+  types in `except` and `except*` clauses without `as`. (#4720)
+- `remove_parens_from_assignment_lhs`: Remove unnecessary parentheses from the
+  left-hand side of assignments while preserving magic trailing commas. (#4865)
+- `standardize_type_comments`: Normalize type comments to the form `# type: <value>`.
+  (#4645)
+
+<Warning>
+  The `.gitignore` exclusion logic was updated to match Git's own behavior more closely.
+  Files may now be excluded that were previously formatted. Review your `.gitignore`
+  patterns after upgrading. (#4958)
+</Warning>
+
+---
+
+## Version 25.12.0
+
+### Highlights
+
+- Black no longer supports running on Python 3.9. (#4842)
+
+### Stable style
+
+- Fixed a bug where comments preceding `# fmt: off`/`# fmt: on` blocks were incorrectly
+  removed, particularly affecting Jupytext's `# %% [markdown]` comments. (#4845)
+- Fixed crashes when multiple `# fmt: skip` comments appear in multi-part `if` clauses,
+  on string literals, or on dictionary entries with long lines. (#4872)
+
+### Packaging
+
+- Releases now include arm64 Windows binaries and wheels. (#4814)
+
+### Integrations
+
+- Added an `output-file` input to the `psf/black` GitHub Action for writing formatter
+  output to a file for artifact capture and log cleanliness. (#4824)
+
+---
+
+## Version 25.11.0
+
+### Highlights
+
+- Added base Python 3.14 support. (#4804)
+- Added support for the new Python 3.14 t-string syntax introduced by PEP 750. (#4805)
+
+### Stable style
+
+- Fixed a bug where comments between `# fmt: off` and `# fmt: on` were being
+  reformatted. (#4811)
+- Comments containing `fmt` directives now preserve their exact formatting instead of
+  being normalized. (#4811)
+
+### Preview style
+
+- Moved `multiline_string_handling` from `--unstable` to `--preview`. (#4760)
+- Added `no_cache` configuration option to control caching behavior. (#4803)
+
+### Blackd
+
+- Introduced `BlackDClient`, a simple Python client for sending formatting requests to
+  `blackd`. (#4774)
+
+---
+
+## Stability policy
+
+<CardGroup cols={2}>
+  <Card title="Within a year" icon="calendar">
+    Formatting output is stable across all releases in the same calendar year. Upgrading
+    to a patch or minor release will not reformat already-formatted code.
+  </Card>
+  <Card title="Annual releases" icon="rotate-ccw">
+    The first release of each year may introduce style changes. Opt in early with
+    `--preview` to test the impact before upgrading.
+  </Card>
+</CardGroup>
+
+## Full history
+
+The complete changelog, including all releases back to the initial 18.3a0 release in
+2018, is available in
+[CHANGES.md on GitHub](https://github.com/psf/black/blob/main/CHANGES.md).

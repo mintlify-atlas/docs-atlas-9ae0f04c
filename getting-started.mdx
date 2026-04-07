@@ -1,0 +1,154 @@
+---
+title: "Getting Started"
+description: "Install Black and start formatting Python code in minutes."
+---
+
+## Before you begin
+
+Before running Black on your code, it is worth reading about [the Black code style](/code-style/current-style) to understand what changes it will make. Black is opinionated by design — knowing what to expect will help you decide whether it is the right fit for your project.
+
+If you want a quick taste without reading the docs first, skip straight to [trying it out](#try-it-out).
+
+## Installation
+
+Black requires **Python 3.10 or later** to run. It can format code targeting older Python versions — only the runtime needs to be 3.10+.
+
+<Steps>
+  <Step title="Install Black with pip">
+    The standard installation installs the `black` CLI and the library:
+
+    ```bash
+    pip install black
+    ```
+  </Step>
+
+  <Step title="Install with pipx (alternative)">
+    If you prefer to keep Black isolated from your project's virtual environment, use [pipx](https://pipx.pypa.io/). This makes `black` available globally without polluting any project's dependencies:
+
+    ```bash
+    pipx install black
+    ```
+  </Step>
+
+  <Step title="Install Jupyter Notebook support (optional)">
+    To format `.ipynb` Jupyter Notebook files, install the `jupyter` extra:
+
+    ```bash
+    pip install "black[jupyter]"
+    ```
+
+    This adds `ipython` and `tokenize-rt` as dependencies. See the [Jupyter Notebooks guide](/guides/jupyter-notebooks) for details.
+  </Step>
+
+  <Step title="Install blackd server support (optional)">
+    `blackd` is a small HTTP server that exposes Black as a service. Editor integrations can use it to avoid the startup cost of spawning a new process on every save. Install the `d` extra to enable it:
+
+    ```bash
+    pip install "black[d]"
+    ```
+
+    Once installed, start the server with:
+
+    ```bash
+    blackd
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  You can verify the installation by running `black --version`. Black follows the [Calendar Versioning](https://calver.org/) scheme.
+</Note>
+
+## Basic usage
+
+### Format a file or directory
+
+Pass one or more files or directories as arguments. Black rewrites them in place:
+
+```bash
+black {source_file_or_directory}
+```
+
+To format an entire project from its root:
+
+```bash
+black .
+```
+
+### Run as a module
+
+If the `black` script is not on your `PATH` (common in some virtual environment setups), run it as a Python module instead:
+
+```bash
+python -m black {source_file_or_directory}
+```
+
+### Try it out
+
+Format a short snippet directly from the command line without creating a file:
+
+```bash
+black --code "x = {  'a':1,'b':2 }"
+```
+
+Black prints the formatted result to stdout:
+
+```python
+x = {"a": 1, "b": 2}
+```
+
+This is a quick way to experiment with Black's style before applying it to your codebase.
+
+## Dry runs and diffs
+
+Black provides two flags for inspecting what it _would_ do without modifying any files.
+
+**`--check`** exits with a non-zero status code if any files would be reformatted, and zero if all files are already formatted. This is useful in CI to enforce that committed code is Black-formatted:
+
+```bash
+black --check {source_file_or_directory}
+```
+
+**`--diff`** prints a unified diff of the changes Black would make to each file:
+
+```bash
+black --diff {source_file_or_directory}
+```
+
+You can combine both flags. `--check` controls the exit code; `--diff` controls the output:
+
+```bash
+black --check --diff {source_file_or_directory}
+```
+
+<Tip>
+  Add `black --check .` as a step in your CI pipeline to prevent unformatted code from being merged. Pair it with a pre-commit hook locally so formatting issues are caught before pushing.
+</Tip>
+
+## Configuration
+
+Black reads project-level defaults from a `pyproject.toml` file. A minimal configuration that sets the line length and target Python version looks like this:
+
+```toml
+[tool.black]
+line-length = 88
+target-version = ["py310", "py311", "py312"]
+```
+
+<Info>
+  If you are asking yourself "Do I need to configure anything?" — the answer is no. Black's defaults produce PEP 8 compliant output that is consistent with every other Black-formatted project. Configuration is only needed when you have specific project requirements.
+</Info>
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="The Black code style" icon="palette" href="/code-style/current-style">
+    A detailed reference for every formatting decision Black makes.
+  </Card>
+  <Card title="Usage and configuration" icon="sliders" href="/usage/the-basics">
+    Command-line options, `pyproject.toml` configuration, and editor integrations.
+  </Card>
+  <Card title="Introducing Black to your project" icon="sparkles" href="/guides/introducing-black">
+    A practical guide to rolling out Black on an existing codebase with minimal disruption.
+  </Card>
+</CardGroup>

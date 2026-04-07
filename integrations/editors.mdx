@@ -1,0 +1,658 @@
+---
+title: 'Editor integrations'
+description: 'Set up Black as your Python formatter in VS Code, PyCharm, Vim, Emacs, Sublime Text, JupyterLab, and more.'
+keywords: ['black', 'formatter', 'editor', 'vscode', 'pycharm', 'vim', 'neovim', 'emacs', 'sublime text', 'jupyterlab']
+---
+
+Black integrates with most popular editors, either natively or through plugins. The sections below cover setup and format-on-save configuration for each supported environment.
+
+## VS Code
+
+VS Code offers two ways to use Black: through the Python extension or the dedicated Black Formatter extension.
+
+<Tabs>
+  <Tab title="Black Formatter extension (recommended)">
+    The [Black Formatter extension](https://marketplace.visualstudio.com/items?itemName=ms-python.black-formatter) runs Black through a Language Server Protocol server, making formatting significantly more responsive than invoking Black as an external process.
+
+    <Warning>
+      The Black Formatter extension requires Black 22.3.0 or later.
+    </Warning>
+
+    <Steps>
+      <Step title="Install the extension">
+        Open the Extensions panel (`Ctrl+Shift+X` / `Cmd+Shift+X`) and search for **Black Formatter** (`ms-python.black-formatter`), then click **Install**.
+      </Step>
+      <Step title="Set Black as the default formatter">
+        Add the following to your `settings.json` (`Ctrl+Shift+P` → **Preferences: Open User Settings (JSON)**):
+
+        ```json settings.json
+        {
+          "[python]": {
+            "editor.defaultFormatter": "ms-python.black-formatter"
+          }
+        }
+        ```
+      </Step>
+      <Step title="Enable format on save">
+        ```json settings.json
+        {
+          "[python]": {
+            "editor.defaultFormatter": "ms-python.black-formatter",
+            "editor.formatOnSave": true
+          }
+        }
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Python extension">
+    The [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python) can invoke Black as an external formatter.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Install the Python extension">
+        Open the Extensions panel and search for **Python** (`ms-python.python`), then click **Install**.
+      </Step>
+      <Step title="Configure Black as the formatter">
+        ```json settings.json
+        {
+          "[python]": {
+            "editor.defaultFormatter": "ms-python.python"
+          },
+          "python.formatting.provider": "black"
+        }
+        ```
+      </Step>
+      <Step title="Enable format on save">
+        ```json settings.json
+        {
+          "[python]": {
+            "editor.defaultFormatter": "ms-python.python",
+            "editor.formatOnSave": true
+          },
+          "python.formatting.provider": "black"
+        }
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Tip>
+  You can also configure Black options (such as line length) in your project's `pyproject.toml`. VS Code's Black Formatter extension reads this file automatically.
+</Tip>
+
+---
+
+## PyCharm / IntelliJ IDEA
+
+There are four ways to run Black from PyCharm. Choose the one that best fits your workflow.
+
+<AccordionGroup>
+  <Accordion title="Built-in Black integration (PyCharm 2023.2+)" defaultOpen={true}>
+    This is the simplest option and requires no plugins.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Open Black settings">
+        Navigate to **Preferences / Settings → Tools → Black**.
+      </Step>
+      <Step title="Configure and enable">
+        Enable Black and adjust options such as line length. To format on save, check **On save** in the same settings panel.
+      </Step>
+    </Steps>
+  </Accordion>
+
+  <Accordion title="BlackConnect plugin (fastest — uses local blackd server)">
+    This option avoids Black's startup cost on every format by keeping a `blackd` HTTP server running in the background.
+
+    <Steps>
+      <Step title="Install Black with the server extra">
+        ```bash
+        pip install 'black[d]'
+        ```
+      </Step>
+      <Step title="Install the BlackConnect plugin">
+        Install the [BlackConnect IntelliJ IDEs plugin](https://plugins.jetbrains.com/plugin/14321-blackconnect) from the JetBrains Marketplace.
+      </Step>
+      <Step title="Open plugin settings">
+        <Tabs>
+          <Tab title="macOS">
+            **PyCharm → Preferences → Tools → BlackConnect**
+          </Tab>
+          <Tab title="Windows / Linux / BSD">
+            **File → Settings → Tools → BlackConnect**
+          </Tab>
+        </Tabs>
+      </Step>
+      <Step title="Configure the local instance">
+        In the **Local Instance** section:
+        - Check **Start local blackd instance when plugin loads**.
+        - Click **Detect** next to the **Path** field to auto-locate the `blackd` executable.
+      </Step>
+      <Step title="Enable trigger settings">
+        In **Trigger Settings**, check **Trigger on code reformat**.
+
+        To format on every save, also check **Trigger when saving changed files**.
+      </Step>
+    </Steps>
+
+    Format the current file with **Code → Reformat Code** or your configured keyboard shortcut.
+  </Accordion>
+
+  <Accordion title="External Tool">
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Find the Black executable path">
+        <Tabs>
+          <Tab title="macOS / Linux / BSD">
+            ```bash
+            which black
+            # /usr/local/bin/black
+            ```
+          </Tab>
+          <Tab title="Windows">
+            ```bash
+            where black
+            # C:\Program Files\Python313\Scripts\black.exe
+            ```
+          </Tab>
+        </Tabs>
+
+        <Note>
+          If PyCharm has detected your virtual environment, you can skip this step and use `$PyInterpreterDirectory$/black` as the program path.
+        </Note>
+      </Step>
+      <Step title="Open External Tools settings">
+        <Tabs>
+          <Tab title="macOS">
+            **PyCharm → Preferences → Tools → External Tools**
+          </Tab>
+          <Tab title="Windows / Linux / BSD">
+            **File → Settings → Tools → External Tools**
+          </Tab>
+        </Tabs>
+      </Step>
+      <Step title="Add a new tool">
+        Click **+** and fill in:
+
+        | Field | Value |
+        |---|---|
+        | Name | Black |
+        | Description | Black is the uncompromising Python code formatter. |
+        | Program | `<path from step 2>` |
+        | Arguments | `"$FilePath$"` |
+      </Step>
+    </Steps>
+
+    Run Black from **Tools → External Tools → Black**. Assign a keyboard shortcut via **Preferences / Settings → Keymap → External Tools → Black**.
+  </Accordion>
+
+  <Accordion title="File Watcher (format on save)">
+    The File Watcher approach triggers Black automatically whenever a file is saved.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Find the Black executable path">
+        <Tabs>
+          <Tab title="macOS / Linux / BSD">
+            ```bash
+            which black
+            # /usr/local/bin/black
+            ```
+          </Tab>
+          <Tab title="Windows">
+            ```bash
+            where black
+            # C:\Program Files\Python313\Scripts\black.exe
+            ```
+          </Tab>
+        </Tabs>
+      </Step>
+      <Step title="Install the File Watchers plugin">
+        Install [File Watchers](https://plugins.jetbrains.com/plugin/7177-file-watchers) from the JetBrains Marketplace if it is not already present.
+      </Step>
+      <Step title="Add a new watcher">
+        Go to **Preferences / Settings → Tools → File Watchers** and click **+**. Configure:
+
+        | Field | Value |
+        |---|---|
+        | Name | Black |
+        | File type | Python |
+        | Scope | Project Files |
+        | Program | `<path from step 2>` |
+        | Arguments | `$FilePath$` |
+        | Output paths to refresh | `$FilePath$` |
+        | Working directory | `$ProjectFileDir$` |
+      </Step>
+      <Step title="Adjust advanced options">
+        In **Advanced Options**:
+        - Uncheck **Auto-save edited files to trigger the watcher**
+        - Uncheck **Trigger the watcher on external changes**
+      </Step>
+    </Steps>
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Vim / Neovim
+
+<Tabs>
+  <Tab title="Official vim-black plugin">
+    The official plugin runs Black inside the Vim process using Python, which is faster than spawning an external command.
+
+    <Note>
+      This plugin requires Vim 7.0+ built with Python 3.10+ support.
+    </Note>
+
+    **Installation**
+
+    <Tabs>
+      <Tab title="vim-plug">
+        Track the latest stable release:
+
+        ```vim .vimrc
+        Plug 'psf/black', { 'branch': 'stable' }
+        ```
+
+        Pin to the latest tag matching a pattern:
+
+        ```vim .vimrc
+        " Any stable version
+        Plug 'psf/black', { 'tag': '*.*.*' }
+
+        " Pinned to 2022 style
+        Plug 'psf/black', { 'tag': '22.*.*' }
+        ```
+      </Tab>
+      <Tab title="Vundle">
+        ```vim .vimrc
+        Plugin 'psf/black'
+        ```
+
+        Then in your terminal:
+
+        ```bash
+        cd ~/.vim/bundle/black
+        git checkout origin/stable -b stable
+        ```
+      </Tab>
+      <Tab title="Vim 8 native">
+        ```bash
+        mkdir -p ~/.vim/pack/python/start/black/plugin
+        mkdir -p ~/.vim/pack/python/start/black/autoload
+        curl https://raw.githubusercontent.com/psf/black/stable/plugin/black.vim \
+          -o ~/.vim/pack/python/start/black/plugin/black.vim
+        curl https://raw.githubusercontent.com/psf/black/stable/autoload/black.vim \
+          -o ~/.vim/pack/python/start/black/autoload/black.vim
+        ```
+      </Tab>
+      <Tab title="Arch Linux">
+        The plugin ships with the `python-black` package:
+
+        ```bash
+        sudo pacman -S python-black
+        ```
+
+        No additional setup is required.
+      </Tab>
+    </Tabs>
+
+    **Commands**
+
+    | Command | Description |
+    |---|---|
+    | `:Black` | Format the entire file |
+    | `:BlackUpgrade` | Upgrade Black inside its virtualenv |
+    | `:BlackVersion` | Print the active Black version |
+
+    **Format on save**
+
+    ```vim .vimrc
+    augroup black_on_save
+      autocmd!
+      autocmd BufWritePre *.py Black
+    augroup end
+    ```
+
+    **Key binding**
+
+    ```vim .vimrc
+    nnoremap <F9> :Black<CR>
+    ```
+
+    **Configuration variables**
+
+    ```vim .vimrc
+    let g:black_linelength = 88
+    let g:black_skip_string_normalization = 0
+    let g:black_skip_magic_trailing_comma = 0
+    let g:black_target_version = ""
+    let g:black_fast = 0
+    let g:black_quiet = 0
+    let g:black_preview = 0
+
+    " Use system Black instead of a managed virtualenv
+    let g:black_use_virtualenv = 0
+    ```
+
+    On first run the plugin creates its own virtualenv and installs Black automatically. Run `:BlackUpgrade` and restart Vim to upgrade it later.
+  </Tab>
+  <Tab title="Neovim — conform.nvim">
+    [conform.nvim](https://github.com/stevearc/conform.nvim) is the recommended formatter manager for Neovim.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Install conform.nvim">
+        Using [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+        ```lua init.lua
+        {
+          "stevearc/conform.nvim",
+          opts = {
+            formatters_by_ft = {
+              python = { "black" },
+            },
+            format_on_save = {
+              timeout_ms = 3000,
+              lsp_fallback = true,
+            },
+          },
+        }
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Neovim — null-ls / none-ls">
+    [none-ls.nvim](https://github.com/nvimtools/none-ls.nvim) (the maintained fork of null-ls) can source Black as a formatting provider.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Configure none-ls">
+        ```lua init.lua
+        local null_ls = require("null-ls")
+
+        null_ls.setup({
+          sources = {
+            null_ls.builtins.formatting.black.with({
+              extra_args = { "--line-length", "88" },
+            }),
+          },
+        })
+        ```
+      </Step>
+      <Step title="Enable format on save">
+        ```lua init.lua
+        vim.api.nvim_create_autocmd("BufWritePre", {
+          pattern = "*.py",
+          callback = function()
+            vim.lsp.buf.format({ async = false })
+          end,
+        })
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="ALE">
+    [ALE](https://github.com/dense-analysis/ale) (Asynchronous Lint Engine) supports Black as a fixer for both Vim and Neovim.
+
+    <Steps>
+      <Step title="Install ALE and Black">
+        Install ALE via your plugin manager, then:
+
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Configure ALE">
+        ```vim .vimrc
+        let g:ale_fixers = {}
+        let g:ale_fixers.python = ['black']
+
+        " Optional: fix on save
+        let g:ale_fix_on_save = 1
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+---
+
+## Emacs
+
+<Tabs>
+  <Tab title="emacs-python-black">
+    [wbolster/emacs-python-black](https://github.com/wbolster/emacs-python-black) is the most actively maintained Emacs package for Black.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Install the package">
+        With `use-package` and MELPA:
+
+        ```emacs-lisp init.el
+        (use-package python-black
+          :demand t
+          :after python)
+        ```
+      </Step>
+      <Step title="Enable format on save">
+        ```emacs-lisp init.el
+        (use-package python-black
+          :demand t
+          :after python
+          :hook (python-mode . python-black-on-save-mode))
+        ```
+      </Step>
+    </Steps>
+
+    Format the current buffer manually with `M-x python-black-buffer`, or a region with `M-x python-black-region`.
+  </Tab>
+  <Tab title="blacken">
+    [proofit404/blacken](https://github.com/pythonic-emacs/blacken) is a simple package that calls `black` as an external process.
+
+    <Steps>
+      <Step title="Install Black">
+        ```bash
+        pip install black
+        ```
+      </Step>
+      <Step title="Install blacken">
+        Install from MELPA, then add to your config:
+
+        ```emacs-lisp init.el
+        (use-package blacken
+          :hook (python-mode . blacken-mode))
+        ```
+      </Step>
+    </Steps>
+
+    `blacken-mode` formats the buffer on every save. Disable it per-buffer with `M-x blacken-mode`.
+  </Tab>
+  <Tab title="Elpy">
+    [Elpy](https://github.com/jorgenschaefer/elpy) is a full Python IDE layer for Emacs that can use Black as its formatter.
+
+    ```emacs-lisp init.el
+    (use-package elpy
+      :init
+      (elpy-enable)
+      :config
+      (setq elpy-formatter 'black))
+    ```
+
+    Format with `C-c C-r f` or `M-x elpy-format-code`.
+  </Tab>
+</Tabs>
+
+---
+
+## Sublime Text
+
+<Note>
+  The `sublack` plugin targets **Sublime Text 3**. For Sublime Text 4 and later, consider using [Python LSP Server](#python-lsp-server) instead.
+</Note>
+
+<Steps>
+  <Step title="Install Black">
+    ```bash
+    pip install black
+    ```
+  </Step>
+  <Step title="Install sublack">
+    Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`), run **Package Control: Install Package**, and search for **sublack**.
+  </Step>
+  <Step title="Configure sublack">
+    Go to **Preferences → Package Settings → sublack → Settings** and add:
+
+    ```json sublack settings
+    {
+      "black_line_length": 88,
+      "black_fast": false,
+      "black_skip_string_normalization": false,
+      "black_on_save": true
+    }
+    ```
+  </Step>
+</Steps>
+
+Format the current file manually with `Ctrl+Alt+B` / `Cmd+Alt+B`, or via **Tools → Black File**.
+
+---
+
+## JupyterLab
+
+The [jupyterlab-code-formatter](https://github.com/ryantam626/jupyterlab_code_formatter) extension adds Black (and other formatters) to JupyterLab's interface.
+
+<Steps>
+  <Step title="Install Black and the extension">
+    ```bash
+    pip install black jupyterlab-code-formatter
+    ```
+  </Step>
+  <Step title="Restart JupyterLab">
+    Stop and restart your JupyterLab server. The extension should load automatically.
+  </Step>
+  <Step title="Set Black as the default formatter">
+    Go to **Settings → Advanced Settings Editor → jupyterlab-code-formatter** and add:
+
+    ```json
+    {
+      "preferences": {
+        "default_formatter": {
+          "python": ["black"]
+        }
+      }
+    }
+    ```
+  </Step>
+  <Step title="Format a cell or notebook">
+    - Format the current cell: use the toolbar button or `Ctrl+Shift+.` / `Cmd+Shift+.`
+    - Format all cells: **Edit → Apply X Formatter to Notebook**
+  </Step>
+</Steps>
+
+<Tip>
+  To include Jupyter Notebook support in Black itself (for `.ipynb` files), install Black with the Jupyter extra: `pip install 'black[jupyter]'`.
+</Tip>
+
+---
+
+## Python LSP Server
+
+If your editor supports the [Language Server Protocol](https://langserver.org/) (Atom, Sublime Text 4, VS Code, and others), you can use [Python LSP Server](https://github.com/python-lsp/python-lsp-server) with the [python-lsp-black](https://github.com/python-lsp/python-lsp-black) plugin:
+
+```bash
+pip install python-lsp-server python-lsp-black
+```
+
+Configure your editor to use `pylsp` as the LSP server. The `python-lsp-black` plugin registers itself automatically.
+
+---
+
+## Other editors
+
+<AccordionGroup>
+  <Accordion title="Wing IDE">
+    Wing IDE 8.0+ supports Black natively.
+
+    **System-wide (all projects)**
+
+    1. Go to **Edit → Preferences → Editor → Reformatting**.
+    2. Set **Auto-Reformat** to `Line after edit` or `Whole files before save`.
+    3. Set **Reformatter** to `Black`.
+
+    **Per-project**
+
+    1. Go to **Project → Project Properties → Options**.
+    2. Set **Auto-Reformat** to `Line after edit` or `Whole files before save`.
+    3. Set **Reformatter** to `Black`.
+  </Accordion>
+
+  <Accordion title="Kakoune">
+    Add the following hook to your `kakrc`, then run Black with `:format`:
+
+    ```text kakrc
+    hook global WinSetOption filetype=python %{
+        set-option window formatcmd 'black -q -'
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Gedit">
+    <Steps>
+      <Step title="Enable the External Tools plugin">
+        Go to **Edit → Preferences → Plugins** and activate **External Tools**.
+      </Step>
+      <Step title="Create a Black tool">
+        Go to **Tools → Manage External Tools**, click **+**, and paste:
+
+        ```bash
+        #!/bin/bash
+        Name=$GEDIT_CURRENT_DOCUMENT_NAME
+        black "$Name"
+        ```
+
+        Set **Save** to `Nothing`, **Input** to `Nothing`, and optionally assign a keyboard shortcut such as `Ctrl+B`.
+      </Step>
+    </Steps>
+
+    Black runs when you trigger the tool. Reopen the file to see the formatted result.
+  </Accordion>
+
+  <Accordion title="Thonny">
+    Install the [Thonny-black-formatter](https://pypi.org/project/thonny-black-formatter/) plugin from Tools → Manage Plugins inside Thonny.
+  </Accordion>
+
+  <Accordion title="Gradle">
+    Use the [Spotless](https://github.com/diffplug/spotless/tree/main/plugin-gradle) Gradle plugin to run Black as part of your build.
+  </Accordion>
+</AccordionGroup>

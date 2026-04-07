@@ -1,0 +1,198 @@
+---
+title: 'Using Black with Jupyter Notebooks'
+description: 'Format Jupyter Notebook code cells with Black, including installation, what gets formatted, cell magic handling, and known limitations.'
+keywords: ['black', 'jupyter', 'notebook', 'ipynb', 'formatting', 'cell magics', 'pre-commit']
+---
+
+Black formats Jupyter Notebooks (`.ipynb` files) natively. Only code cells are reformatted — markdown cells, outputs, and metadata are left untouched.
+
+## Installation
+
+Jupyter Notebook support is an optional extra. Install it explicitly:
+
+```bash
+pip install "black[jupyter]"
+```
+
+<Warning>
+  Without the `jupyter` extra, Black will silently skip `.ipynb` files. If Black is not formatting your notebooks, check that the extra is installed.
+</Warning>
+
+## Basic usage
+
+Once installed, format notebooks the same way you format Python files:
+
+```bash
+# Format a single notebook
+black notebook.ipynb
+
+# Format all .py and .ipynb files in the current directory
+black .
+```
+
+Black detects notebooks by their `.ipynb` extension automatically.
+
+### Formatting via standard input
+
+If you are piping notebook content through stdin, use the `--ipynb` flag to tell Black to treat the input as a notebook:
+
+```bash
+cat notebook.ipynb | black --ipynb -
+```
+
+## What Black formats and what it skips
+
+Black only reformats the source code inside Python code cells. Everything else is preserved exactly as-is:
+
+| Content | Formatted? |
+|---|---|
+| Python code cells | Yes |
+| Markdown cells | No |
+| Cell outputs | No |
+| Cell metadata | No |
+| Notebook metadata | No |
+
+### Cells that Black skips
+
+Black is conservative about which cells it will format. The following cells are skipped entirely:
+
+<AccordionGroup>
+  <Accordion title="Automagics (commands without % prefix)">
+    Cells that look like shell commands or package installs without an explicit `%` magic prefix are skipped because Black cannot safely distinguish them from invalid Python syntax without a running IPython kernel.
+
+    ```python
+    # This cell is skipped — looks like an automagic
+    pip install black
+    ```
+
+    ```python
+    # This cell is formatted — explicit line magic
+    %pip install black
+    print("done")
+    ```
+  </Accordion>
+  <Accordion title="Non-Python cell magics">
+    Cells that start with `%%` and a non-Python magic are skipped, as their content is not Python code:
+
+    ```python
+    %%writefile script.py
+    print("hello")
+    x=1+2
+    ```
+
+    ```python
+    %%bash
+    echo "hello"
+    ls -la
+    ```
+
+    See [custom Python cell magics](#custom-python-cell-magics) below if you have cell magics that contain Python code.
+  </Accordion>
+  <Accordion title="Multiline magics">
+    Line magics that span multiple lines using backslash continuation are skipped:
+
+    ```python
+    %timeit f(1, \
+            2, \
+            3)
+    ```
+  </Accordion>
+  <Accordion title="IPython internal calls">
+    Cells containing code that IPython's `TransformerManager` would transform — such as explicit `get_ipython()` calls — are skipped:
+
+    ```python
+    get_ipython().system('ls')
+    get_ipython().run_line_magic('matplotlib', 'inline')
+    ```
+  </Accordion>
+  <Accordion title="Cells with invalid syntax">
+    Cells that contain syntax errors are skipped. Black cannot safely format them, and they may be valid IPython syntax that just looks like invalid Python.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  If a cell is not being formatted and you expect it to be, it is most likely triggering one of the above heuristics. Check whether the cell contains a magic, a continuation backslash, or syntax that is only valid in IPython.
+</Note>
+
+## Using `# fmt: skip` in notebooks
+
+You can suppress formatting for individual lines within a cell using `# fmt: skip`, just as you would in a regular Python file:
+
+```python
+# This line will be formatted normally
+result = some_function(argument_one, argument_two, argument_three)
+
+# This line is left exactly as written
+my_matrix = [[1,0,0],[0,1,0],[0,0,1]]  # fmt: skip
+```
+
+To skip an entire block, use `# fmt: off` and `# fmt: on`:
+
+```python
+# fmt: off
+manually_aligned = {
+    'a':   1,
+    'bb':  2,
+    'ccc': 3,
+}
+# fmt: on
+```
+
+## Custom Python cell magics
+
+By default, Black skips all `%%magic` cells because it doesn't know whether the cell body is Python. If you use custom cell magics that contain valid Python code, you can tell Black to format them.
+
+### Via command line
+
+```bash
+black --python-cell-magics writefile --python-cell-magics my_custom_magic notebook.ipynb
+```
+
+### Via pyproject.toml
+
+```toml
+[tool.black]
+python-cell-magics = ["writefile", "my_custom_magic"]
+```
+
+With this configuration, Black will format the body of `%%writefile` and `%%my_custom_magic` cells as Python code.
+
+## Known limitations
+
+- **`--line-ranges` is not supported** for Jupyter Notebooks. Attempting to use `--line-ranges` on a `.ipynb` file will raise an error.
+- **Cells with syntax errors are always skipped**, even if the error is minor. Black cannot safely format a cell it cannot parse.
+- **Multiline magics using backslash continuation are skipped** regardless of whether the rest of the cell is valid Python.
+- **Non-Python kernels** — Black only formats notebooks where the kernel language is Python. Non-Python notebooks (R, Julia, etc.) are not supported.
+
+## Integrations
+
+### pre-commit
+
+Replace the `black` hook id with `black-jupyter` to include notebook formatting in your pre-commit pipeline:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.3.1
+    hooks:
+      - id: black-jupyter
+        language_version: python3.11
+```
+
+<Note>
+  The `black-jupyter` hook became available in version 21.8b0.
+</Note>
+
+### GitHub Actions
+
+Set the `jupyter` option to `true` in the Black GitHub Action:
+
+```yaml
+# .github/workflows/lint.yml
+steps:
+  - uses: actions/checkout@v4
+  - uses: psf/black@stable
+    with:
+      jupyter: true
+```

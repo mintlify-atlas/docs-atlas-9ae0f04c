@@ -1,0 +1,74 @@
+---
+title: "Introduction"
+description: "Black is the uncompromising Python code formatter that saves time and mental energy by making formatting decisions for you."
+---
+
+## What is Black?
+
+Black is an opinionated Python code formatter. By using it, you agree to cede control over the minutiae of hand-formatting. In return, Black gives you speed, determinism, and freedom from endless style debates.
+
+The name is a nod to Henry Ford's Model T: _"Any color you like, as long as it's black."_ Black enforces a single, consistent style across your entire codebase — no configuration menus, no negotiation.
+
+Black reformats entire files in place. It does not take previous formatting into account. Style configuration options are deliberately limited and rarely added. What you get is what everyone else gets.
+
+<Note>
+  Black is a PEP 8 compliant formatter. It does not change the meaning of your code — only its presentation.
+</Note>
+
+## Key benefits
+
+**Determinism.** Given the same input, Black always produces the same output. Formatting is a pure function of your source code, not of who last edited the file or which editor they used.
+
+**Speed.** Black is fast. It uses an internal cache to skip files that haven't changed, making it practical to run on every save or as a pre-commit hook without adding noticeable latency.
+
+**Smallest diffs.** Because Black produces a canonical style, diffs between commits contain only meaningful changes. Reviewers spend their time on logic, not whitespace.
+
+**No bikeshedding.** Style debates end the moment your team adopts Black. There is nothing to argue about — Black decides, and that decision is final and shared by every project that uses it.
+
+**AST safety.** After reformatting, Black verifies that the resulting code produces an equivalent abstract syntax tree. If something goes wrong, Black refuses to write the output, keeping your code safe.
+
+## Who uses Black?
+
+Black is trusted by a large number of well-known open-source projects and organizations.
+
+**Open-source projects:** pytest, Django, Django Channels, Hypothesis, attrs, SQLAlchemy, Poetry, pandas, Pillow, Twisted, LocalStack, Home Assistant, Zulip, and many more.
+
+**Organizations:** Dropbox, Mozilla, Lyft, Quora, Duolingo, Tesla, and others.
+
+A few words from the community:
+
+> "I can't think of any single tool in my entire programming career that has given me a bigger productivity increase by its introduction."
+>
+> — Mike Bayer, author of SQLAlchemy
+
+> "Black is opinionated so you don't have to be."
+>
+> — Dusty Phillips, author
+
+> "An auto-formatter that doesn't suck is all I want for Xmas!"
+>
+> — Hynek Schlawack, creator of attrs, core developer of Twisted and CPython
+
+## Stability policy
+
+Now that Black has reached a stable release, you should not expect large formatting changes between versions. Stylistic changes are mostly limited to:
+
+- Responses to confirmed bug reports
+- Support for new Python syntax
+
+When a formatting change is planned, it is introduced behind a `--preview` flag first, giving projects time to adapt before it becomes the default. This means pinning Black in your project's dependencies is a reliable way to freeze formatting output across your team.
+
+<Tip>
+  Black formats its own source code using the `unstable` flag, but for most projects the stable defaults are the right choice. You do not need to configure anything to get consistent, PEP 8 compliant output.
+</Tip>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Getting started" icon="rocket" href="/getting-started">
+    Install Black and format your first file in minutes.
+  </Card>
+  <Card title="The Black code style" icon="palette" href="/code-style/current-style">
+    Understand exactly how Black transforms your code before you commit to it.
+  </Card>
+</CardGroup>

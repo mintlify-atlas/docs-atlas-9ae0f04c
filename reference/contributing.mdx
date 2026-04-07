@@ -1,0 +1,195 @@
+---
+title: 'Contributing'
+description: 'How to set up a development environment, run tests, and submit contributions to Black.'
+keywords: ['black', 'contributing', 'development', 'pull request', 'tests']
+---
+
+Welcome! Happy to see you willing to make the project better.
+
+In terms of inspiration, Black is about as configurable as `gofmt` — which is to say,
+not very. This is deliberate. Black aims to provide a consistent style and eliminate
+opportunities for arguing about formatting.
+
+Bug reports and fixes are always welcome. Before suggesting a new feature or
+configuration option, ask yourself why you want it. If it enables better workflow
+integration, fixes an inconsistency, or speeds things up, go ahead. If the answer is
+"because I don't like a particular formatting decision", that change is unlikely to be
+accepted.
+
+## Development setup
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/psf/black.git
+    cd black
+    ```
+  </Step>
+
+  <Step title="Create and activate a virtual environment">
+    Development on the latest version of Python is preferred. You can use any operating
+    system.
+
+    ```bash
+    # Linux / macOS
+    python3 -m venv .venv
+    source .venv/bin/activate
+
+    # Windows
+    python3 -m venv .venv
+    .venv\Scripts\activate
+    ```
+  </Step>
+
+  <Step title="Install development dependencies">
+    ```bash
+    pip install --group dev
+    pip install -e ".[d]"
+    pre-commit install
+    ```
+
+    The `.[d]` extra installs `blackd` dependencies. The `pre-commit install` step sets
+    up the Git hooks that run linting automatically before each commit.
+  </Step>
+</Steps>
+
+## Running the test suite
+
+Run lints and tests from the root of the repository before submitting a pull request:
+
+```bash
+pre-commit run -a        # Linting (includes Black, mypy, and others)
+tox -e py               # Unit tests against the current Python version
+tox -e fuzz             # Optional: fuzz testing
+tox -e run_self         # Format Black itself
+```
+
+You can also run multiple environments in parallel or target a specific Python version:
+
+```bash
+tox --parallel=auto      # Run all environments in parallel
+tox -e py314            # Run tests on a specific Python version
+pytest -k <test name>   # Run a single test by name
+tox -e py -- --no-cov   # Pass extra arguments through to pytest
+```
+
+### Test file structure
+
+All style behavior should be covered by test cases. Tests live in `tests/data/cases/`
+and follow a three-part structure:
+
+1. **Flags line** (optional): `# flags: --preview --skip-magic-trailing-comma` — the
+   command-line options to pass to Black for this test.
+2. **Input block**: the Python code to format.
+3. **Output block** (optional): a line containing `# output` followed by the expected
+   formatted result. If omitted, the test asserts that Black leaves the input unchanged.
+
+<Tip>
+  Use `--print-full-tree` to print the full concrete syntax tree on a failing test, or
+  `--print-tree-diff` (the default) to show only the diff between the actual and
+  expected trees.
+</Tip>
+
+### Building docs locally
+
+```bash
+pip install --group docs
+pip install -e ".[d]"
+sphinx-build -a -b html -W docs/ docs/_build/
+```
+
+## Code style requirements
+
+<CardGroup cols={2}>
+  <Card title="Black formatting" icon="code">
+    All code must be formatted with Black itself. The `pre-commit` hooks and
+    `tox -e run_self` both enforce this automatically.
+  </Card>
+  <Card title="Type annotations" icon="shield-check">
+    Black uses [mypy](https://mypy-lang.org/) for static type checking. New code should
+    include type annotations. The `pre-commit run -a` command runs mypy as part of the
+    lint step.
+  </Card>
+</CardGroup>
+
+## Style changes and the stability policy
+
+Black's formatting output is stable within a calendar year. Most style changes must
+first be implemented behind the `--preview` flag and cannot affect the stable output
+until the following year's first release.
+
+Exceptions to this rule:
+
+- Crash fixes
+- Changes that do not affect already-formatted files
+
+If a change would affect the documented code style, update the relevant section of the
+"The Black code style" documentation to reflect it. Patch notes for unintentional
+formatting bugs do not need separate documentation updates.
+
+<Warning>
+  Changes that affect the stable style (i.e., would reformat already-Black-formatted
+  code) will fail the `assert-no-changes` CI job on your PR. Target `--preview` instead.
+</Warning>
+
+## Changelog requirement
+
+Black's CI checks that every PR includes an entry in `CHANGES.md`. Add a line under the
+appropriate section header in the following format:
+
+```markdown
+- Your change description here (#X)
+```
+
+where `X` is your PR number (not the issue number). Use the
+[Next PR Number tool](https://ichard26.github.io/next-pr-number/?owner=psf&name=black)
+to look up the number before opening the PR.
+
+If your PR genuinely does not need a changelog entry, say so in a comment and a
+maintainer can apply the `ci: skip news` label.
+
+## Submitting issues
+
+Use the [GitHub issue templates](https://github.com/psf/black/issues/new/choose) when
+opening a new issue. The templates prompt for the information most useful for
+reproducing and triaging problems:
+
+- Black version and Python version
+- Operating system
+- A minimal reproducible example
+- The actual vs. expected output
+
+## Pull request guidelines
+
+- Add a test for every bug fix. Run the test first to confirm it fails, fix the bug,
+  then run it again to confirm it passes.
+- Add a test for every new feature. If the feature is large, open an issue to discuss
+  it before starting work.
+- Keep pull requests focused on a single change. Large, sweeping PRs are harder to
+  review and more likely to conflict with other work.
+- Ensure all CI checks pass before requesting a review.
+
+## Gauging the impact of formatting changes
+
+When a change affects formatting output, use
+[diff-shades](https://github.com/ichard26/diff-shades#readme) to quantify the impact
+across a large corpus of open-source Python projects. The CI workflow runs diff-shades
+automatically on every PR and posts a summary comment showing the exact files and lines
+that would change.
+
+Consider whether the change would be disruptive to projects that are already
+Black-formatted. If the diff is large, that is a strong signal the change belongs in
+`--preview` rather than the stable style.
+
+## Where to discuss changes
+
+<CardGroup cols={2}>
+  <Card title="GitHub Discussions" icon="message-circle" href="https://github.com/psf/black/discussions">
+    For design questions, feature proposals, and longer-form discussion about Black's
+    direction.
+  </Card>
+  <Card title="Discord" icon="message-square" href="https://discord.gg/RtVdv86PrH">
+    For quick questions, real-time collaboration, and general chat with the Black
+    maintainers and community.
+  </Card>
+</CardGroup>

@@ -1,0 +1,95 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Black",
+  "projectDescription": "The uncompromising Python code formatter that enforces a consistent style by reformatting code in place with minimal configuration.",
+  "theme": "palm",
+  "primaryColor": "#5d6c75",
+  "lightColor": "#b5bec1",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started"
+            ]
+          },
+          {
+            "group": "The Black Code Style",
+            "pages": [
+              "code-style/current-style",
+              "code-style/future-style"
+            ]
+          },
+          {
+            "group": "Usage & Configuration",
+            "pages": [
+              "usage/the-basics",
+              "usage/file-collection-and-discovery",
+              "usage/black-as-a-server",
+              "usage/docker"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/introducing-black",
+              "guides/jupyter-notebooks",
+              "guides/using-with-other-tools"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/editors",
+              "integrations/github-actions",
+              "integrations/source-version-control"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/faq",
+              "reference/contributing",
+              "reference/changelog"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Opinionated, deterministic code formatting with minimal configuration",
+    "PEP 8 compliance with a consistent, project-agnostic style",
+    "In-place file reformatting with smallest possible diffs",
+    "Support for Python 3.10+ syntax and Jupyter Notebooks",
+    "Preview/unstable mode for accessing upcoming style changes",
+    "blackd HTTP server for formatting-as-a-service",
+    "pyproject.toml configuration support",
+    "Pre-commit hook integration",
+    "Editor integrations (VS Code, Vim, Emacs, PyCharm, and more)"
+  ],
+  "publicApiSurface": [
+    "black <src>... — format Python files in place",
+    "black --check — check formatting without writing files",
+    "black --diff — show diff of formatting changes",
+    "black --code <string> — format a code string",
+    "black --line-length / -l — set maximum line length (default 88)",
+    "black --target-version / -t — set target Python version(s)",
+    "black --preview — enable preview style",
+    "black --unstable — enable unstable style",
+    "black --skip-string-normalization / -S — skip string normalization",
+    "black --include / --exclude / --extend-exclude — file selection patterns",
+    "black --line-ranges — format specific line ranges only",
+    "blackd — run Black as an HTTP formatting server",
+    "Mode — Python API dataclass for configuring Black behavior",
+    "format_str(src, mode) — Python API to format a code string",
+    "format_file_contents(src, fast, mode) — Python API to format file contents",
+    "# fmt: off / # fmt: on — inline formatting suppression",
+    "# fmt: skip — skip formatting a single line"
+  ]
+}

@@ -1,0 +1,611 @@
+---
+title: 'The basics'
+description: 'CLI usage and configuration fundamentals for Black, the uncompromising Python code formatter.'
+keywords: ['black', 'formatter', 'cli', 'pyproject.toml', 'configuration']
+---
+
+Black is a well-behaved Unix-style command-line tool:
+
+- It does nothing if it finds no sources to format.
+- It reads from standard input and writes to standard output when `-` is used as the filename.
+- It only outputs messages to users on standard error.
+- It exits with code `0` unless an internal error occurred or a CLI option prompted otherwise.
+
+## Basic usage
+
+Black reformats entire files in place. To get started with sensible defaults:
+
+```bash
+black {source_file_or_directory}
+```
+
+You can also run Black as a module if the script form doesn't work:
+
+```bash
+python -m black {source_file_or_directory}
+```
+
+### Ignoring sections
+
+Black will not reformat lines that contain `# fmt: skip` or blocks that start with `# fmt: off` and end with `# fmt: on`.
+
+```python
+# fmt: off
+x=1+2
+y=3*4
+# fmt: on
+
+result = x + y  # fmt: skip
+```
+
+`# fmt: skip` can be combined with other pragmas:
+
+```python
+x = very_long_expression  # fmt: skip # noqa: E501
+x = very_long_expression  # fmt: skip; noqa: E501
+```
+
+<Note>
+`# fmt: on` and `# fmt: off` must be at the same indentation level and in the same block. Black also recognizes YAPF's block comments (`# yapf: disable` / `# yapf: enable`) for compatibility.
+</Note>
+
+## CLI options
+
+All options listed here can also be set in a `pyproject.toml` file. See [Configuration via a file](#configuration-via-a-file) below.
+
+<AccordionGroup>
+
+<Accordion title="-c / --code — format a string">
+
+Format the code passed in as a string, printing the result to stdout.
+
+```bash
+black --code "print ( 'hello, world' )"
+# Output: print("hello, world")
+```
+
+This option cannot be configured in `pyproject.toml`.
+
+</Accordion>
+
+<Accordion title="-l / --line-length — maximum line length">
+
+How many characters per line to allow. **Default: `88`.**
+
+```bash
+black --line-length 79 src/
+black -l 79 src/
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+line-length = 79
+```
+
+</Accordion>
+
+<Accordion title="-t / --target-version — Python version targeting">
+
+Python versions that should be supported by Black's output. Include all versions your code supports. By default, Black infers target versions from `[project.requires-python]` in `pyproject.toml`. If that does not yield conclusive results, Black uses per-file auto-detection.
+
+The flag can be repeated to target multiple versions:
+
+```bash
+black -t py311 -t py312 -t py313 src/
+```
+
+Target version affects grammar parsing and some style decisions. For example, a trailing comma after `*args` is only added when all targets are Python 3.5+:
+
+```bash
+black --line-length=10 --target-version=py35 -c 'f(a, *args)'
+# f(
+#     a,
+#     *args,
+# )
+
+black --line-length=10 --target-version=py34 -c 'f(a, *args)'
+# f(
+#     a,
+#     *args
+# )
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+target-version = ["py311", "py312", "py313"]
+```
+
+Supported values: `py33`, `py34`, `py35`, `py36`, `py37`, `py38`, `py39`, `py310`, `py311`, `py312`, `py313`, `py314`, `py315`.
+
+</Accordion>
+
+<Accordion title="--preview — enable preview style">
+
+Enable potentially disruptive style changes that may be added to Black's main functionality in the next major release.
+
+```bash
+black --preview src/
+```
+
+<Warning>
+There is no guarantee on the code style produced by this flag across releases. Do not use it if you need stable, reproducible formatting.
+</Warning>
+
+</Accordion>
+
+<Accordion title="--unstable — enable unstable style">
+
+Enable all changes in `--preview`, plus additional changes that have known issues being tracked before promotion to preview. Implies `--preview`.
+
+```bash
+black --unstable src/
+```
+
+<Warning>
+There is no guarantee on the code style produced by this flag across releases.
+</Warning>
+
+</Accordion>
+
+<Accordion title="--enable-unstable-feature — enable specific unstable features">
+
+Enable specific features from the `--unstable` style. Requires `--preview`. Can be passed multiple times.
+
+```bash
+black --preview --enable-unstable-feature string_processing src/
+```
+
+Use this if a feature you relied on in `--preview` moves to `--unstable`, and you want to keep using it without enabling everything unstable.
+
+</Accordion>
+
+<Accordion title="--check — dry-run with exit code">
+
+Don't write files back; just return the status. Useful in CI.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Nothing would change |
+| `1` | Some files would be reformatted |
+| `123` | Internal error |
+
+```bash
+black --check src/
+```
+
+Example output:
+
+```
+would reformat src/main.py
+Oh no! 💥 💔 💥
+1 file would be reformatted.
+```
+
+When combined with `--quiet`, only the exit code is returned (unless there is an internal error).
+
+</Accordion>
+
+<Accordion title="--diff — show unified diff">
+
+Don't write files back; output a unified diff to stdout instead.
+
+```bash
+black --diff src/
+```
+
+Example output:
+
+```
+--- src/main.py     2024-01-01 00:00:00+00:00
++++ src/main.py     2024-01-01 00:00:01+00:00
+@@ -1 +1 @@
+-print ( 'hello, world' )
++print("hello, world")
+```
+
+Combine with `--color` to get colored diff output.
+
+</Accordion>
+
+<Accordion title="--color / --no-color — colored diff output">
+
+Show or suppress colored output in diffs. Only applies when `--diff` is given.
+
+```bash
+black --diff --color src/
+black --diff --no-color src/
+```
+
+</Accordion>
+
+<Accordion title="--fast / --safe — AST safety check">
+
+By default, Black performs an AST equivalence check after formatting to verify the formatted code is semantically identical to the input. **Default: `--safe`.**
+
+- `--fast`: Skip the AST safety check. Faster, but Black will not verify correctness.
+- `--safe`: Explicitly enable the safety check (the default behavior).
+
+```bash
+black --fast src/
+black --safe src/
+```
+
+</Accordion>
+
+<Accordion title="--line-ranges — format specific line ranges">
+
+Format only the specified line ranges. Useful for editor "Format Selection" integrations.
+
+- Ranges are 1-based and inclusive on both ends.
+- The flag can be repeated; all specified ranges are unioned.
+- Cannot be used with multiple files or Jupyter Notebooks.
+- Cannot be set in `pyproject.toml`.
+
+```bash
+black --line-ranges=1-10 --line-ranges=21-30 src/main.py
+```
+
+<Note>
+Black may still format lines outside the specified ranges for multi-line statements. The `--line-ranges` option also disables Black's formatting stability check in `--safe` mode.
+</Note>
+
+</Accordion>
+
+<Accordion title="-S / --skip-string-normalization — preserve string quotes">
+
+By default, Black normalizes all strings to use double quotes and standardizes string prefixes. Pass this flag to leave strings unchanged.
+
+```bash
+black -S src/
+black --skip-string-normalization src/
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+skip-string-normalization = true
+```
+
+</Accordion>
+
+<Accordion title="-C / --skip-magic-trailing-comma — ignore trailing commas">
+
+By default, Black treats a trailing comma in a collection or function call as a signal to keep items on separate lines (the "magic trailing comma"). Pass this flag to ignore that signal.
+
+```bash
+black -C src/
+black --skip-magic-trailing-comma src/
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+skip-magic-trailing-comma = true
+```
+
+</Accordion>
+
+<Accordion title="-x / --skip-source-first-line — skip first line">
+
+Skip the first line of the source code when formatting. Useful for files with a shebang line (`#!/usr/bin/env python`) that should not be altered.
+
+```bash
+black -x src/script.py
+```
+
+</Accordion>
+
+<Accordion title="--pyi — format as type stub">
+
+Format all input files as typing stubs (`.pyi`) regardless of file extension. Useful when piping source on standard input.
+
+```bash
+cat stubs.py | black --pyi -
+```
+
+</Accordion>
+
+<Accordion title="--ipynb — format as Jupyter Notebook">
+
+Format all input files as Jupyter Notebooks regardless of file extension.
+
+```bash
+black --ipynb notebook.py
+```
+
+</Accordion>
+
+<Accordion title="--python-cell-magics — custom Jupyter magics">
+
+When processing Jupyter Notebooks, register additional cell magics as Python magics so Black formats their content correctly.
+
+```bash
+black --python-cell-magics my_magic notebook.ipynb
+```
+
+</Accordion>
+
+<Accordion title="--include — file inclusion pattern">
+
+A regular expression that matches files and directories to include on recursive searches. Overrides all exclusions, including `.gitignore` and command-line exclusion options.
+
+**Default:** `(\.pyi?|\.ipynb)$`
+
+```bash
+black --include '\.py$' src/
+```
+
+In `pyproject.toml` (use single-quoted strings for regex):
+
+```toml
+[tool.black]
+include = '\.pyi?$'
+```
+
+</Accordion>
+
+<Accordion title="--exclude — file exclusion pattern">
+
+A regular expression that matches files and directories to exclude on recursive searches. Setting this overrides all default exclusions.
+
+**Default exclusions:** `.direnv`, `.eggs`, `.git`, `.hg`, `.ipynb_checkpoints`, `.mypy_cache`, `.nox`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.svn`, `.venv`, `.vscode`, `__pypackages__`, `_build`, `buck-out`, `build`, `dist`, `venv`
+
+```bash
+black --exclude '/(\.git|build)/' src/
+```
+
+<Warning>
+Setting `--exclude` replaces all default exclusions. If you want to add exclusions on top of the defaults, use `--extend-exclude` instead.
+</Warning>
+
+</Accordion>
+
+<Accordion title="--extend-exclude — additional exclusion pattern">
+
+Like `--exclude`, but adds to the default exclusions instead of replacing them.
+
+```bash
+black --extend-exclude '/_pb2\.py$/' src/
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+extend-exclude = '''
+(
+  .*_pb2\.py   # generated Protocol Buffer files
+  | ^/generated/
+)
+'''
+```
+
+</Accordion>
+
+<Accordion title="--force-exclude — unconditional exclusion pattern">
+
+Like `--exclude`, but excludes matching files even when they are passed explicitly as arguments. Useful in pre-commit hooks and editor plugins that pass individual files to Black.
+
+```bash
+black --force-exclude '/generated/' src/generated/model.py
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+force-exclude = '''
+(
+  ^/generated/
+)
+'''
+```
+
+</Accordion>
+
+<Accordion title="--stdin-filename — name the stdin input">
+
+Specify the filename to associate with content read from stdin. Allows Black to apply `--force-exclude` rules correctly in editors that pipe files through stdin.
+
+```bash
+cat src/main.py | black --stdin-filename src/main.py -
+```
+
+</Accordion>
+
+<Accordion title="-W / --workers — parallel workers">
+
+Control the number of parallel worker processes used when formatting multiple files. **Default:** number of CPUs in the system.
+
+```bash
+black -W 4 src/
+black --workers 4 src/
+```
+
+Can also be set via the `BLACK_NUM_WORKERS` environment variable. The command-line option takes precedence.
+
+</Accordion>
+
+<Accordion title="-q / --quiet — suppress output">
+
+Stop emitting all non-critical output. Error messages are still printed (silence them with `2>/dev/null`).
+
+```bash
+black -q src/
+```
+
+</Accordion>
+
+<Accordion title="-v / --verbose — increase output">
+
+Emit messages about files that were not changed or were ignored due to exclusion patterns. Also reports which configuration file is being used.
+
+```bash
+black -v src/
+# Using configuration from /path/to/pyproject.toml.
+# src/blib2to3 ignored: matches the --extend-exclude regular expression
+# src/_black_version.py wasn't modified on disk since last run.
+```
+
+</Accordion>
+
+<Accordion title="--required-version — enforce Black version">
+
+Require a specific version of Black to be running. Ensures all contributors use the same version.
+
+```bash
+black --required-version 24.3.0 src/
+```
+
+You can also pass just the major version:
+
+```bash
+black --required-version 24 src/
+```
+
+Recommended to set this in `pyproject.toml` for consistent CI results:
+
+```toml
+[tool.black]
+required-version = "24"
+```
+
+</Accordion>
+
+<Accordion title="--no-cache — skip the file cache">
+
+Skip reading and writing the per-user cache, forcing Black to reformat all included files.
+
+```bash
+black --no-cache src/
+```
+
+Useful for debugging, reproducing results from a clean state, or deterministic CI runs.
+
+</Accordion>
+
+<Accordion title="--config — specify config file path">
+
+Read configuration options from a specific file. When this is set, Black will not search for any other configuration file.
+
+```bash
+black --config /path/to/pyproject.toml src/
+```
+
+</Accordion>
+
+<Accordion title="--version — print Black version">
+
+Print the installed version of Black and exit.
+
+```bash
+black --version
+# black, 24.3.0 (compiled: yes)
+# Python (CPython) 3.11.8
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Standard input and output
+
+Black formats code from stdin and writes the result to stdout when you pass `-` as the filename:
+
+```bash
+echo "print ( 'hello, world' )" | black -
+# print("hello, world")
+# reformatted -
+# All done! ✨ 🍰 ✨
+# 1 file reformatted.
+```
+
+<Tip>
+If you need Black to apply `--force-exclude` rules to stdin input (for editor integrations), use `--stdin-filename` to tell Black what file the input represents.
+</Tip>
+
+## Environment variables
+
+| Variable | Description |
+|----------|-------------|
+| `BLACK_CACHE_DIR` | Override the directory where Black stores its formatting cache. |
+| `BLACK_NUM_WORKERS` | Set the number of parallel workers. Overridden by `-W` / `--workers` if both are set. |
+
+## Configuration via a file
+
+Black reads project-specific defaults from a `pyproject.toml` file. This is the recommended way to configure shared settings across a team.
+
+<Note>
+You do not need to configure anything. Black's defaults are intentionally sensible and will keep your code in compliance with many other Black-formatted projects.
+</Note>
+
+### Where Black looks for pyproject.toml
+
+Black searches for `pyproject.toml` starting from the common base directory of all files and directories passed on the command line, then walks up through parent directories. It stops at the first `pyproject.toml` it finds with a `[tool.black]` section, or when it reaches a `.git` directory, a `.hg` directory, or the filesystem root.
+
+When formatting stdin, Black starts the search from the current working directory.
+
+**Global fallback config locations:**
+
+| OS | Path |
+|----|------|
+| Windows | `~\.black` |
+| Linux / macOS | `$XDG_CONFIG_HOME/black` (or `~/.config/black`) |
+
+These files use TOML format but are not named `pyproject.toml`.
+
+### Configuration format
+
+Black uses the `[tool.black]` section. Option keys match the long CLI flag names with the leading `--` removed and hyphens kept (e.g., `--line-length` → `line-length`).
+
+Use single-quoted strings for regular expressions (equivalent to Python raw strings). Multi-line strings are treated as verbose regular expressions by Black. Use `[ ]` to match a literal space.
+
+### Priority order
+
+Options are resolved in this order (later values win):
+
+1. Built-in defaults
+2. `pyproject.toml` values
+3. Command-line flags
+
+Black uses only one `pyproject.toml` per run — it does not merge configuration from multiple levels of the directory hierarchy.
+
+### Example pyproject.toml
+
+```toml
+[tool.black]
+line-length = 88
+target-version = ["py311", "py312"]
+required-version = "24"
+include = '\.pyi?$'
+
+# Formatting behavior
+skip-string-normalization = false
+skip-magic-trailing-comma = false
+preview = false
+
+# Additional exclusions on top of the defaults
+extend-exclude = '''
+(
+  .*_pb2\.py       # generated Protocol Buffer files
+  | ^/migrations/  # Django migrations
+)
+'''
+
+# Always exclude, even if passed explicitly on the CLI
+force-exclude = '''
+(
+  ^/generated/
+)
+'''
+```
+
+<Note>
+`blackd` does not use `pyproject.toml` configuration. Options must be passed as HTTP request headers. See [Black as a server](/usage/black-as-a-server) for details.
+</Note>

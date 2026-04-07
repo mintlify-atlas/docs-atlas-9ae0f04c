@@ -1,0 +1,214 @@
+---
+title: 'File collection and discovery'
+description: 'How Black finds, filters, and collects Python files for formatting.'
+keywords: ['black', 'file discovery', 'gitignore', 'include', 'exclude', 'pyproject.toml']
+---
+
+You can pass individual files or entire directories to Black. When given a directory, Black walks it recursively and collects files to format based on inclusion and exclusion rules, modification time, and the per-user cache.
+
+## How Black selects files
+
+When Black walks a directory, it applies the following logic in order:
+
+1. Match candidate files against the `--include` pattern. Files that don't match are skipped.
+2. Match candidates against `--exclude`, `--extend-exclude`, and `--force-exclude` patterns. Files that match are skipped.
+3. If `--exclude` is not set, also exclude files and directories listed in `.gitignore`.
+4. Skip files that are already in the per-user cache (i.e., unchanged since last run), unless `--diff` or `--no-cache` is used.
+
+## Inclusion pattern
+
+Black only processes files whose names match the `--include` regular expression.
+
+**Default:** `(\.pyi?|\.ipynb)$`
+
+This means Black formats `.py`, `.pyi`, and `.ipynb` files by default. All other file types are ignored during directory walks.
+
+To change the pattern:
+
+```bash
+black --include '\.py$' src/
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+include = '\.pyi?$'
+```
+
+<Note>
+`--include` overrides all exclusions, including `.gitignore` and any exclusion flags. If a file matches `--include`, it will be processed even if it also matches an exclusion pattern from the command line.
+</Note>
+
+## Exclusion patterns
+
+Black supports three exclusion options with different precedence:
+
+| Option | Overrides defaults? | Excludes explicit CLI args? |
+|--------|--------------------|-----------------------------|
+| `--exclude` | Yes, replaces defaults | No |
+| `--extend-exclude` | No, adds to defaults | No |
+| `--force-exclude` | No, adds to defaults | **Yes** |
+
+### Default exclusions
+
+When `--exclude` is not set, Black skips these directories by default:
+
+```
+.direnv, .eggs, .git, .hg, .ipynb_checkpoints, .mypy_cache, .nox,
+.pytest_cache, .ruff_cache, .tox, .svn, .venv, .vscode,
+__pypackages__, _build, buck-out, build, dist, venv
+```
+
+### `--exclude`
+
+Replaces all default exclusions with a custom regular expression. An empty value means no paths are excluded.
+
+```bash
+black --exclude '/(\.git|build)/' src/
+```
+
+<Warning>
+Setting `--exclude` removes the built-in default exclusions entirely. Use `--extend-exclude` if you want to add exclusions without losing the defaults.
+</Warning>
+
+### `--extend-exclude`
+
+Adds a pattern on top of the default exclusions. This is the preferred option for most projects.
+
+```bash
+black --extend-exclude '/_pb2\.py$/' src/
+```
+
+In `pyproject.toml` (multi-line strings are treated as verbose regex):
+
+```toml
+[tool.black]
+extend-exclude = '''
+(
+  .*_pb2\.py       # generated Protocol Buffer files
+  | ^/migrations/  # Django auto-generated migration files
+)
+'''
+```
+
+### `--force-exclude`
+
+Excludes matching files even when they are passed explicitly on the command line. Use this in pre-commit hooks or editor plugins that pass individual file paths to Black.
+
+```bash
+# This file is excluded even though it's passed directly
+black --force-exclude '/generated/' src/generated/model.py
+```
+
+In `pyproject.toml`:
+
+```toml
+[tool.black]
+force-exclude = '''
+(
+  ^/generated/
+  | ^/vendor/
+)
+'''
+```
+
+<Tip>
+`--force-exclude` is the right choice when invoking Black programmatically on changed files (e.g., in a pre-commit hook) and you want certain files to be excluded unconditionally.
+</Tip>
+
+## .gitignore integration
+
+If `--exclude` is not set, Black automatically respects `.gitignore` files. It reads both the root `.gitignore` and any nested `.gitignore` files it encounters while walking the directory tree.
+
+To keep `.gitignore` integration while also adding custom exclusions, use `--extend-exclude`:
+
+```bash
+black --extend-exclude '/_pb2\.py/' src/
+```
+
+Setting `--exclude` disables `.gitignore` integration, because `--exclude` replaces all default exclusion logic.
+
+## Regex format
+
+All exclusion and inclusion patterns are Python regular expressions. A few rules to keep in mind:
+
+- Use forward slashes for directory separators on all platforms (including Windows).
+- If the regex contains newlines, it is treated as a [verbose regular expression](https://docs.python.org/3/library/re.html#re.VERBOSE), allowing comments and whitespace for readability.
+- In `pyproject.toml`, use single-quoted strings for regex values (equivalent to Python raw strings).
+- Use `[ ]` to denote a significant space character in verbose regex.
+
+```toml
+[tool.black]
+extend-exclude = '''
+(
+  # Exclude auto-generated files
+  .*_pb2\.py
+  | .*_pb2_grpc\.py
+
+  # Exclude the entire migrations directory
+  | ^/migrations/
+)
+'''
+```
+
+## Ignoring unmodified files (cache)
+
+Black caches the results of formatting so it can skip files that have not changed since the last run. The cache is stored per-user at a platform-specific location:
+
+| OS | Cache location |
+|----|----------------|
+| Windows | `C:\Users\<username>\AppData\Local\black\black\Cache\<version>\cache.<line-length>.<file-mode>.pickle` |
+| macOS | `/Users/<username>/Library/Caches/black/<version>/cache.<line-length>.<file-mode>.pickle` |
+| Linux | `/home/<username>/.cache/black/<version>/cache.<line-length>.<file-mode>.pickle` |
+
+The cache is keyed by version, line length, and formatting mode (`.pyi`, string normalization, etc.). Changing any of these options causes Black to reformat all files.
+
+To override the cache directory, set the `BLACK_CACHE_DIR` environment variable:
+
+```bash
+BLACK_CACHE_DIR=.cache/black black src/
+```
+
+On macOS and Linux you can also set `XDG_CACHE_HOME`. `BLACK_CACHE_DIR` takes precedence if both are set.
+
+### Disabling the cache
+
+Use `--no-cache` to force Black to reformat all files and skip reading or writing the cache:
+
+```bash
+black --no-cache src/
+```
+
+This is useful for debugging, reproducing results from a clean state, or ensuring CI always performs a fresh analysis.
+
+## pyproject.toml discovery
+
+Black searches for `pyproject.toml` containing a `[tool.black]` section starting from the common base directory of all sources passed on the command line. It then walks up through parent directories and stops at the first match, or when it reaches:
+
+- A `.git` directory
+- A `.hg` directory
+- The filesystem root
+
+When formatting stdin, the search starts from the current working directory.
+
+Black uses only one `pyproject.toml` per run — it does not merge settings from multiple files at different directory levels.
+
+### Global fallback
+
+If no `pyproject.toml` is found, Black falls back to a user-level configuration file:
+
+| OS | Path |
+|----|------|
+| Windows | `~\.black` |
+| Linux / macOS | `$XDG_CONFIG_HOME/black` (or `~/.config/black`) |
+
+These files use TOML format. They are not named `pyproject.toml`.
+
+### Explicit config path
+
+Pass `--config` to point Black at a specific file, bypassing the discovery logic entirely:
+
+```bash
+black --config /path/to/my-black-config.toml src/
+```

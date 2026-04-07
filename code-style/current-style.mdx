@@ -1,0 +1,612 @@
+---
+title: 'Current style'
+description: 'A detailed guide to how Black formats Python code today, including line wrapping, strings, trailing commas, and more.'
+keywords: ['black', 'code style', 'formatter', 'python', 'pep8', 'line length', 'trailing comma']
+---
+
+Black is a PEP 8 compliant opinionated formatter. It aims for consistency, generality,
+readability, and reduced git diffs. Similar language constructs are formatted with similar
+rules. Configuration options are deliberately limited. Previous formatting is taken into
+account as little as possible — with the notable exception of the magic trailing comma.
+
+<Note>
+  This page describes the current stable style. To explore where the style is heading,
+  see [Future style](/code-style/future-style) and try running `black --preview`.
+</Note>
+
+## How Black reformats files
+
+Black reformats entire files in place. It ignores previous formatting and applies uniform
+horizontal and vertical whitespace. The rules for horizontal whitespace follow what
+`pycodestyle` considers correct. Vertically, Black tries to render one full expression or
+simple statement per line.
+
+### Line wrapping strategy
+
+When a statement fits within the line length limit, Black keeps it on one line:
+
+```python
+# Before
+j = [1,
+     2,
+     3
+]
+
+# After
+j = [1, 2, 3]
+```
+
+When it doesn't fit, Black looks at the contents of the first outer bracket pair and
+moves them to a separate indented line:
+
+```python
+# Before
+ImportantClass.important_method(exc, limit, lookup_lines, capture_locals, extra_argument)
+
+# After
+ImportantClass.important_method(
+    exc, limit, lookup_lines, capture_locals, extra_argument
+)
+```
+
+If that still doesn't fit, Black decomposes the internal expression further, putting each
+comma-separated element on its own line with a trailing comma:
+
+```python
+# Before
+def very_important_function(template: str, *variables, file: os.PathLike, engine: str, header: bool = True, debug: bool = False):
+    """Applies `variables` to the `template` and writes to `file`."""
+    with open(file, 'w') as f:
+        ...
+
+# After
+def very_important_function(
+    template: str,
+    *variables,
+    file: os.PathLike,
+    engine: str,
+    header: bool = True,
+    debug: bool = False,
+):
+    """Applies `variables` to the `template` and writes to `file`."""
+    with open(file, "w") as f:
+        ...
+```
+
+<Tip>
+  Closing brackets are always dedented and a trailing comma is always added when elements
+  are exploded to one-per-line. This produces smaller diffs: adding or removing an element
+  changes exactly one line.
+</Tip>
+
+Data structure literals (`tuple`, `list`, `set`, `dict`) and `from` imports that don't
+fit on one line are always split into one element per line. This makes Black compatible
+with [isort](https://pycqa.github.io/isort/) using the `black` profile.
+
+### Parentheses over backslashes
+
+Black strongly prefers parentheses over line continuation backslashes, and will remove
+backslashes when it finds them:
+
+```python
+# Before — short condition with backslash
+if some_short_rule1 \
+  and some_short_rule2:
+      ...
+
+# After — fits on one line, no backslash needed
+if some_short_rule1 and some_short_rule2:
+    ...
+```
+
+```python
+# Before — long condition with backslash
+if some_long_rule1 \
+  and some_long_rule2:
+    ...
+
+# After — parenthesized for wrapping
+if (
+    some_long_rule1
+    and some_long_rule2
+):
+    ...
+```
+
+<Note>
+  Backslashes are never necessary in Python — they force the grammar to accept breaks that
+  would otherwise be parse errors. Black always removes them in favor of parenthesized
+  expressions.
+</Note>
+
+---
+
+## Line length
+
+Black defaults to **88 characters** per line — 10% over the traditional 80-column limit.
+This was found to produce significantly shorter files than 80 or 79 characters. Research
+suggests 90-ish characters is the pragmatic sweet spot.
+
+<AccordionGroup>
+  <Accordion title="Changing the line length">
+    Pass `--line-length` to override the default:
+
+    ```bash
+    black --line-length 79 my_file.py
+    ```
+
+    Or set it in `pyproject.toml`:
+
+    ```toml
+    [tool.black]
+    line-length = 79
+    ```
+
+    Black will try to respect the configured limit, but in rare cases it cannot without
+    breaking other rules — in those situations, formatted code may still exceed the limit.
+  </Accordion>
+  <Accordion title="Why not 80 characters?">
+    - 88 characters produces meaningfully shorter files than 80.
+    - People with sight disabilities can find lines exceeding 100 characters harder to read.
+    - Long lines make side-by-side diff review harder on typical screen resolutions.
+    - Long lines are difficult to present in documentation and slides.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Trailing commas
+
+Black adds trailing commas whenever it explodes a comma-separated expression to one
+element per line. This applies to function signatures, argument lists, collection
+literals, and `from` imports.
+
+**Exception:** function signatures containing `*`, `*args`, or `**kwargs` only receive a
+trailing comma when the file is confirmed to be Python 3.6+. Black detects this
+automatically by looking for f-strings or existing trailing commas in starred signatures.
+If you want a trailing comma in this case and Black missed it, add it manually — Black
+will then preserve it.
+
+### The magic trailing comma
+
+Black generally ignores previous formatting. The magic trailing comma is a deliberate
+exception: **a trailing comma in a bracket pair tells Black to always keep that collection
+exploded, one item per line, even when it would fit on a single line.**
+
+```python
+# Black would normally collapse this to one line since it fits
+TRANSLATIONS = {
+    "en_us": "English (US)",
+    "pl_pl": "polski",
+}
+# The trailing comma after "polski" prevents collapsing — Black leaves it expanded
+```
+
+```python
+# Without a trailing comma, Black collapses it
+TRANSLATIONS = {"en_us": "English (US)", "pl_pl": "polski"}
+```
+
+To stop Black from exploding a collection, remove the trailing comma. Black will then
+collapse it to one line if it fits.
+
+<Tip>
+  To recover the old behavior where Black always collapsed collections that fit, use
+  `--skip-magic-trailing-comma` (short: `-C`).
+</Tip>
+
+---
+
+## String normalization
+
+Black standardizes strings to use **double quotes** (`"` and `"""`) over single quotes
+(`'` and `'''`). It replaces single quotes with double quotes as long as doing so does
+not introduce more backslash escapes than before.
+
+```python
+# Before
+message = 'Hello, world!'
+query = 'SELECT * FROM users WHERE name = \'Alice\''
+
+# After
+message = "Hello, world!"
+query = 'SELECT * FROM users WHERE name = \'Alice\''  # kept: switching would add escapes
+```
+
+### Why double quotes?
+
+- They anticipate apostrophes in English text.
+- They match the docstring standard in PEP 257.
+- An empty string `""` cannot be confused with a lone double-quote character.
+- They are consistent with C, which Python frequently interacts with.
+
+### String prefix normalization
+
+Black also normalizes string prefixes:
+
+- Prefix characters are lowercased (e.g., `B"..."` → `b"..."`)
+- **Exception:** capital `R` prefixes are preserved — `R"..."` and `r"..."` are treated
+  differently by the MagicPython syntax highlighter used by GitHub and VS Code.
+- Unicode markers (`u`) are removed because they are meaningless in Python 3.
+- When multiple prefix characters are used, `r` is placed first (e.g., `fr"..."` →
+  `rf"..."` — "raw f-string" in spoken language).
+
+```python
+# Before
+x = B"bytes"
+y = U"unicode"
+z = Rf"raw {fstring}"
+
+# After
+x = b"bytes"
+y = "unicode"       # u prefix removed
+z = rf"raw {fstring}"
+```
+
+### Escape sequence normalization
+
+Black normalizes escape sequences to lowercase letters, with one exception:
+
+```python
+# Before
+x = "\uABCD"
+
+# After
+x = "\uabcd"
+
+# \N named character escapes are uppercase
+y = "\N{MEETEI MAYEK LETTER HUK}"
+```
+
+### Docstring formatting
+
+Black corrects docstring indentation (both for the quotation marks and the text within),
+removes superfluous trailing whitespace per line, strips unnecessary newlines at the end,
+converts all leading tabs to spaces (tabs within text are preserved), and removes leading
+and trailing whitespace from one-line docstrings.
+
+### Skipping string normalization
+
+For large existing projects with established string conventions, pass
+`--skip-string-normalization` on the command line. This is intended as an adoption
+helper — avoid using it for new projects.
+
+---
+
+## Parentheses
+
+Some parentheses are optional in the Python grammar. Black removes them when the entire
+statement fits on one line or when there are no delimiters to further split on. It adds
+parentheses when a statement needs to be wrapped across multiple lines.
+
+Black manages optional parentheses in these contexts:
+
+- `if (...):`
+- `while (...):`
+- `for (...) in (...):`
+- `assert (...), (...)`
+- `from X import (...)`
+- Assignments: `target = (...)`, `target: type = (...)`, `augmented += (...)`
+
+```python
+# Parentheses removed — fits on one line
+if (condition):
+    pass
+# becomes:
+if condition:
+    pass
+
+# Parentheses added — needed for line wrapping
+if some_very_long_condition_a and some_very_long_condition_b and some_very_long_condition_c:
+    pass
+# becomes:
+if (
+    some_very_long_condition_a
+    and some_very_long_condition_b
+    and some_very_long_condition_c
+):
+    pass
+```
+
+<Note>
+  Black does not add or remove nested parentheses used for clarity or grouping. The
+  following are left as-is:
+
+  ```python
+  return not (this or that)
+  decision = (maybe.this() and values > 0) or (maybe.that() and values < 0)
+  ```
+</Note>
+
+---
+
+## Empty lines
+
+Black avoids spurious vertical whitespace. Inside functions, it preserves up to one
+empty line where the original author placed one. At module level, it preserves one or
+two empty lines as written. Empty lines inside parenthesized expressions are always
+removed.
+
+```python
+# Before
+def function(
+    some_argument: int,
+
+    other_argument: int = 5,
+) -> EmptyLineInParenWillBeDeleted:
+
+
+
+    print("One empty line above me will be kept!")
+
+def this_is_okay_too():
+    print("No empty line here")
+
+# After
+def function(
+    some_argument: int,
+    other_argument: int = 5,
+) -> EmptyLineInParenWillBeDeleted:
+
+    print("One empty line above me will be kept!")
+
+
+def this_is_okay_too():
+    print("No empty line here")
+```
+
+### Spacing rules around definitions
+
+| Context | Empty lines before | Empty lines after |
+|---|---|---|
+| Module-level functions and classes | 2 | 2 |
+| Inner (nested) functions | 1 | 1 |
+| Class-level docstring → first field/method | 1 | — |
+
+Black will not insert an empty line between a function or class definition and a
+standalone comment that immediately precedes it. Function docstrings are not followed by
+an empty line unless an inner function starts immediately after.
+
+---
+
+## Call chains
+
+Black treats dots following a call or indexing operation as very-low-priority delimiters,
+enabling readable formatting of fluent interfaces (e.g., ORMs):
+
+```python
+def example(session):
+    result = (
+        session.query(models.Customer.id)
+        .filter(
+            models.Customer.account_id == account_id,
+            models.Customer.email == email_address,
+        )
+        .order_by(models.Customer.id.asc())
+        .all()
+    )
+```
+
+Each chained method call starts on its own indented line, making long call chains easy
+to read and diff.
+
+---
+
+## Numeric literals
+
+Black standardizes numeric literals to use **lowercase letters for syntactic parts** and
+**uppercase letters for digits**:
+
+```python
+# Before
+x = 0XAB
+y = 1E10
+z = 0B1010
+w = 0O777
+
+# After
+x = 0xAB
+y = 1e10
+z = 0b1010
+w = 0o777
+```
+
+---
+
+## Comments
+
+Black does not format comment *contents*, but it enforces:
+
+- Two spaces between code and an inline comment
+- A single space before the comment text
+
+```python
+# Before
+x = 1 # bad spacing
+y = 2  #no space after hash
+
+# After
+x = 1  # bad spacing
+y = 2  # no space after hash
+```
+
+The following comment types are respected and left untouched:
+
+- Shebangs: `#! /usr/bin/env python`
+- Doc comments: `#: attribute docstring`
+- Section comments with long runs of hashes
+- Spyder cells (`# %%`)
+- Non-breaking spaces after `#`
+
+<Warning>
+  Comments may sometimes be moved due to formatting changes, which can break tools that
+  assign special meaning to their position (e.g., type: ignore or pragma comments).
+  Black implements a number of special cases to preserve type comments, but there is no
+  guarantee that all comments remain exactly where they were in the source.
+</Warning>
+
+---
+
+## AST safety check
+
+When running in the default `--safe` mode, Black verifies that the reformatted code is
+semantically equivalent to the original by comparing the Abstract Syntax Trees (ASTs)
+before and after formatting.
+
+There are three known and intentional cases where the AST will legitimately differ:
+
+<AccordionGroup>
+  <Accordion title="Docstring whitespace cleanup">
+    Black fixes leading and trailing whitespace in docstrings and re-indents them when
+    needed. While this produces a technical AST difference, all real-world consumers of
+    docstrings (documentation generators, `inspect.cleandoc`, etc.) normalize indentation
+    anyway.
+  </Accordion>
+  <Accordion title="Optional parentheses in del statements">
+    Black manages optional parentheses in `del` statements. Presence or absence of those
+    parentheses changes the AST shape, but the runtime behavior is identical.
+  </Accordion>
+  <Accordion title="Comment and type comment movement">
+    Black may move comments, including type comments (part of the AST since Python 3.8).
+    This does not change the runtime behavior of the code.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  AST equivalence checking is a feature that most other formatters do not implement at
+  all. Black treats it as a core guarantee with no plans to weaken it.
+</Note>
+
+To disable the safety check and run faster (not recommended for production use), pass
+`--unsafe`:
+
+```bash
+black --unsafe my_file.py
+```
+
+---
+
+## Pragmatism: opting out of formatting
+
+### `# fmt: skip`
+
+Use `# fmt: skip` at the end of a line to prevent Black from formatting that single
+statement:
+
+```python
+x = 1+1  # fmt: skip
+matrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]  # fmt: skip
+```
+
+### `# fmt: off` / `# fmt: on`
+
+Use `# fmt: off` and `# fmt: on` to mark a region of code that Black should leave
+entirely untouched:
+
+```python
+# fmt: off
+manually_formatted = {
+    1:  "one",
+    10: "ten",
+    100:"hundred",
+}
+# fmt: on
+```
+
+<Warning>
+  `# fmt: off` / `# fmt: on` is a last resort. It can easily hide actual formatting
+  issues and makes code harder to maintain. Prefer `# fmt: skip` for single-line
+  exceptions. See the [magic trailing comma](#the-magic-trailing-comma) for preserving
+  expanded collections without disabling formatting entirely.
+</Warning>
+
+---
+
+## Binary operators
+
+Black breaks lines *before* binary operators, following the updated PEP 8 recommendation
+that this improves readability:
+
+```python
+# Black wraps before the operator
+income = (
+    gross_wages
+    + taxable_interest
+    + (dividends - qualified_dividends)
+    - ira_deduction
+    - student_loan_interest
+)
+```
+
+### Power operator spacing
+
+Almost all operators are surrounded by single spaces. The power operator (`**`) is an
+exception: spaces are omitted when both operands are "simple" (a name, numeric constant,
+or attribute access, with or without a leading unary operator):
+
+```python
+# No whitespace around ** for simple operands
+a = x**y
+b = config.base**5.2
+c = 2**~5
+
+# Whitespace added when operands are complex
+f = 2 ** get_exponent()
+g = get_x() ** get_y()
+h = config["base"] ** 2
+```
+
+---
+
+## Slices
+
+Black follows the PEP 8 recommendation to treat `:` in slices as a binary operator:
+no spaces for simple expressions, extra space for complex ones:
+
+```python
+# Simple — no extra spaces
+seq[lower:upper]
+seq[::step]
+
+# Complex — spaces around :
+seq[lower : upper + offset]
+seq[1 + 1 :]
+seq[ham[1] : spam[2]]
+```
+
+---
+
+## Line endings
+
+Black normalizes line endings (`\n` or `\r\n`) based on the **first line ending found in
+the file**.
+
+---
+
+## Stability policy
+
+Black's formatting output is stable within a calendar year:
+
+- Code formatted with Black will remain unchanged when formatted again with any other
+  release of Black **in the same calendar year**, given the same options.
+- The **first release of each new calendar year** may introduce formatting changes,
+  though these are minimized as much as possible.
+- Bug fixes that affect code not previously formatted by Black (e.g., accidentally
+  removed comments) can be made at any time without breaking the stability guarantee.
+
+```toml
+# Pin to a calendar-year range for guaranteed stability
+# pyproject.toml
+[tool.black]
+# Use ~= for compatible releases within a year
+```
+
+```
+# pip constraint — safe within 2025
+black ~= 25.0
+```
+
+<Note>
+  The `--preview` and `--unstable` flags are **exempt** from the stability policy.
+  There are no output guarantees when these flags are used.
+</Note>

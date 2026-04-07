@@ -1,0 +1,340 @@
+---
+title: 'Version control integrations'
+description: 'Integrate Black with pre-commit hooks, raw git hooks, and git blame ignore lists to keep your repository consistently formatted.'
+keywords: ['black', 'pre-commit', 'git hooks', 'version control', 'git blame', 'formatting', 'ci']
+---
+
+Automating Black at the version-control layer means formatting is enforced before code ever enters the repository. This page covers pre-commit (the recommended approach), raw git shell hooks, and managing formatting commits in `git blame`.
+
+---
+
+## pre-commit
+
+[pre-commit](https://pre-commit.com/) is a framework for managing git hooks across languages. It is the recommended way to run Black automatically on commit.
+
+### Install pre-commit
+
+```bash
+pip install pre-commit
+```
+
+Or with Homebrew on macOS:
+
+```bash
+brew install pre-commit
+```
+
+### Add Black to your configuration
+
+Create or update `.pre-commit-config.yaml` in the root of your repository:
+
+```yaml .pre-commit-config.yaml
+repos:
+  # Using this mirror gives you mypyc-compiled Black, which is ~2x faster
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.3.1
+    hooks:
+      - id: black
+        # Specify the latest Python version your project supports,
+        # or configure this globally with default_language_version.
+        language_version: python3.13
+```
+
+<Tip>
+  The `psf/black-pre-commit-mirror` repository provides mypyc-compiled wheels that run approximately twice as fast as the pure-Python version from `psf/black`. Use the mirror unless you need to pin to a specific commit SHA, which only the original repository supports.
+</Tip>
+
+<Note>
+  Use a pinned `rev` tag (e.g. `26.3.1`) rather than a branch name. Branch-based revisions are mutable and [will not auto-update as you might expect](https://pre-commit.com/#using-the-latest-version-for-a-repository).
+</Note>
+
+### Install the git hook
+
+After creating the config file, install the hook into your local repository:
+
+```bash
+pre-commit install
+```
+
+Black now runs automatically on every `git commit`, formatting only the staged files.
+
+### Run pre-commit manually
+
+Format all files in the repository without committing:
+
+```bash
+pre-commit run --all-files
+```
+
+Format only staged files:
+
+```bash
+pre-commit run
+```
+
+Run only the Black hook:
+
+```bash
+pre-commit run black --all-files
+```
+
+### Jupyter Notebook support
+
+Use the `black-jupyter` hook to include `.ipynb` files:
+
+```yaml .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.3.1
+    hooks:
+      - id: black-jupyter
+        language_version: python3.13
+```
+
+<Note>
+  The `black-jupyter` hook became available in Black 21.8b0. It automatically installs the `black[jupyter]` extra.
+</Note>
+
+### Excluding files with pre-commit
+
+pre-commit passes files directly to Black on the command line rather than letting Black discover them through directory traversal. Because of this, Black's `--exclude` option has no effect in a pre-commit context.
+
+You have two options for excluding files:
+
+<Tabs>
+  <Tab title="pre-commit exclude (recommended)">
+    Filter files in `.pre-commit-config.yaml` before they reach Black:
+
+    ```yaml .pre-commit-config.yaml
+    repos:
+      - repo: https://github.com/psf/black-pre-commit-mirror
+        rev: 26.3.1
+        hooks:
+          - id: black
+            exclude: ^migrations/|^generated/
+    ```
+
+    pre-commit evaluates the pattern against the file path and never passes excluded files to Black.
+  </Tab>
+  <Tab title="force-exclude in pyproject.toml">
+    Black's `force-exclude` option applies even when files are passed explicitly via the command line, making it effective in pre-commit invocations:
+
+    ```toml pyproject.toml
+    [tool.black]
+    force-exclude = '''
+    (
+      ^/migrations/
+      | ^/generated/
+    )
+    '''
+    ```
+
+    No additional configuration in `.pre-commit-config.yaml` is needed — Black reads `pyproject.toml` automatically.
+
+    <Note>
+      The `force-exclude` option was added in Black 20.8b0 specifically to support workflows where files are passed directly via CLI, such as pre-commit hooks and editor plugins.
+    </Note>
+  </Tab>
+</Tabs>
+
+### Official hook definitions
+
+For reference, these are the hook definitions Black publishes in `.pre-commit-hooks.yaml`:
+
+```yaml
+- id: black
+  name: black
+  description: "Black: The uncompromising Python code formatter"
+  entry: black
+  language: python
+  minimum_pre_commit_version: 2.9.2
+  require_serial: true
+  types_or: [python, pyi]
+
+- id: black-jupyter
+  name: black-jupyter
+  description: "Black: The uncompromising Python code formatter (with Jupyter Notebook support)"
+  entry: black
+  language: python
+  minimum_pre_commit_version: 2.9.2
+  require_serial: true
+  types_or: [python, pyi, jupyter]
+  additional_dependencies: [".[jupyter]"]
+```
+
+`require_serial: true` means Black processes files sequentially rather than in parallel, which avoids file contention.
+
+---
+
+## Raw git hooks
+
+If you prefer not to use pre-commit, you can write a shell hook directly.
+
+<Steps>
+  <Step title="Install Black">
+    ```bash
+    pip install black
+    ```
+  </Step>
+  <Step title="Create the hook file">
+    Create `.git/hooks/pre-commit` in your repository:
+
+    ```bash
+    touch .git/hooks/pre-commit
+    chmod +x .git/hooks/pre-commit
+    ```
+  </Step>
+  <Step title="Write the hook script">
+    ```bash .git/hooks/pre-commit
+    #!/usr/bin/env bash
+    set -e
+
+    # Collect staged Python files
+    staged_py_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+
+    if [ -z "$staged_py_files" ]; then
+      exit 0
+    fi
+
+    # Run Black in check mode first so we can report which files need formatting
+    if ! black --check $staged_py_files; then
+      echo ""
+      echo "Black found files that need reformatting. Run:"
+      echo "  black $staged_py_files"
+      echo "Then stage the changes and commit again."
+      exit 1
+    fi
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  Raw git hooks are not committed to the repository and must be installed manually by each contributor. Consider pre-commit for team-wide enforcement since it manages hook installation automatically.
+</Warning>
+
+**Alternative: auto-format and re-stage**
+
+This variant formats files and re-stages them automatically rather than aborting the commit:
+
+```bash .git/hooks/pre-commit
+#!/usr/bin/env bash
+set -e
+
+staged_py_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+
+if [ -z "$staged_py_files" ]; then
+  exit 0
+fi
+
+black $staged_py_files
+git add $staged_py_files
+```
+
+<Note>
+  Auto-staging modifies the working tree and index during the commit, which can be surprising. Use it only if your team is aware of the behaviour.
+</Note>
+
+---
+
+## Ignoring formatting commits in git blame
+
+When you apply Black to a large existing codebase, the resulting commit touches nearly every line and pollutes `git blame` output. Git supports a blame ignore list to skip over such commits.
+
+<Steps>
+  <Step title="Record the formatting commit SHA">
+    After running and committing Black across the repository, copy the commit SHA:
+
+    ```bash
+    git log --oneline -5
+    # a1b2c3d style: apply Black formatting to entire codebase
+    ```
+  </Step>
+  <Step title="Create or update .git-blame-ignore-revs">
+    ```bash .git-blame-ignore-revs
+    # Bulk Black formatting — applied 2024-01-15
+    a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+    ```
+
+    Add additional SHAs (one per line) for any future bulk-formatting commits.
+  </Step>
+  <Step title="Commit the file">
+    ```bash
+    git add .git-blame-ignore-revs
+    git commit -m "chore: add .git-blame-ignore-revs for Black formatting commit"
+    ```
+  </Step>
+  <Step title="Configure git to use the file">
+    **Per-repository (stored in git config, not committed):**
+
+    ```bash
+    git config blame.ignoreRevsFile .git-blame-ignore-revs
+    ```
+
+    **Global (applies to all repositories on this machine):**
+
+    ```bash
+    git config --global blame.ignoreRevsFile .git-blame-ignore-revs
+    ```
+
+    With this configured, `git blame` automatically skips the listed commits and attributes lines to the last meaningful change before the formatting pass.
+  </Step>
+</Steps>
+
+GitHub respects `.git-blame-ignore-revs` automatically when the file is present at the repository root — no additional configuration is needed for the GitHub blame UI.
+
+---
+
+## pre-commit vs GitHub Actions
+
+Both tools can enforce Black formatting, but they serve different purposes.
+
+<AccordionGroup>
+  <Accordion title="pre-commit">
+    **Runs on the developer's machine before a commit is created.**
+
+    - Catches formatting issues before they reach the remote, giving fast feedback.
+    - Requires each contributor to run `pre-commit install`.
+    - Can be bypassed with `git commit --no-verify`.
+    - Does not require CI minutes.
+
+    Best for: teams that want formatting enforced locally and are willing to require pre-commit installation as part of the development setup.
+  </Accordion>
+  <Accordion title="GitHub Actions">
+    **Runs in CI after code is pushed.**
+
+    - Cannot be bypassed — the workflow always runs on push/PR.
+    - Requires no local setup from contributors.
+    - Consumes CI minutes.
+    - Provides a clear pass/fail status on the pull request.
+
+    Best for: projects that want an authoritative CI gate and cannot require all contributors to install pre-commit locally.
+  </Accordion>
+  <Accordion title="Using both together">
+    The most robust setup uses pre-commit locally for fast feedback and GitHub Actions as an authoritative check:
+
+    ```yaml .pre-commit-config.yaml
+    repos:
+      - repo: https://github.com/psf/black-pre-commit-mirror
+        rev: 26.3.1
+        hooks:
+          - id: black
+            language_version: python3.13
+    ```
+
+    ```yaml .github/workflows/black.yml
+    name: Lint
+    on: [push, pull_request]
+    jobs:
+      black:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+          - uses: psf/black@stable
+            with:
+              options: "--check --diff"
+              src: "."
+    ```
+
+    pre-commit catches most issues before the push. GitHub Actions ensures that nothing slips through regardless of local configuration.
+  </Accordion>
+</AccordionGroup>

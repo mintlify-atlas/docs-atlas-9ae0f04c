@@ -1,97 +1,79 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Black — The Uncompromising Python Formatter"
+description: "Stop arguing about code style. Black reformats your Python code automatically with zero configuration required."
 ---
 
-## Setting up
+Black is the uncompromising Python code formatter. By using it, you agree to cede control over minutiae of hand-formatting. In return, Black gives you speed, determinism, and freedom from `pycodestyle` nagging about formatting. You will save time and mental energy for more important matters.
 
-Get your documentation site up and running in minutes.
+Blackened code looks the same regardless of the project you're reading. Formatting becomes transparent after a while and you can focus on the content instead.
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Get started" icon="rocket" href="/getting-started">
+    Install Black and format your first file in under a minute.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="The Black code style" icon="paintbrush" href="/code-style/current-style">
+    Understand how Black formats code and why it makes the choices it does.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Usage & configuration" icon="sliders" href="/usage/the-basics">
+    Explore all CLI options and how to configure Black via pyproject.toml.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Integrations" icon="plug" href="/integrations/editors">
+    Set up Black in your editor, CI pipeline, and pre-commit workflow.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why Black?
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Zero configuration" icon="wand-magic-sparkles">
+    Black is opinionated by design. It makes all formatting decisions for you, so you never bikeshed about style again.
+  </Card>
+  <Card title="Deterministic output" icon="check-double">
+    Given the same input, Black always produces the same output. No surprises, ever.
+  </Card>
+  <Card title="Smallest possible diffs" icon="code-compare">
+    Black reformats code to produce the smallest diffs when reviewing pull requests.
+  </Card>
+  <Card title="Widely adopted" icon="users">
+    Used by pytest, Django, SQLAlchemy, pandas, Pillow, and thousands of other projects.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Quick install
 
-## Need inspiration?
+```bash
+pip install black
+```
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+Then format a file:
+
+```bash
+black your_file.py
+```
+
+Or check formatting without modifying files:
+
+```bash
+black --check your_file.py
+```
+
+## How it works
+
+<Steps>
+  <Step title="Install Black">
+    Run `pip install black` to install. Requires Python 3.10 or later.
+  </Step>
+  <Step title="Run Black on your code">
+    Point Black at a file or directory: `black src/`. Black rewrites files in place.
+  </Step>
+  <Step title="Configure (optionally)">
+    Add a `[tool.black]` section to your `pyproject.toml` to set line length or target Python versions.
+  </Step>
+  <Step title="Integrate into your workflow">
+    Add Black to your pre-commit hooks, CI pipeline, or editor for automatic formatting.
+  </Step>
+</Steps>
+
+<Tip>
+  **Pro tip**: If you're asking yourself "Do I need to configure anything?" the answer is no. Black's sensible defaults work great out of the box for most projects.
+</Tip>
